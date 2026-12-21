@@ -1,0 +1,106 @@
+import {
+  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3,
+  WebGLRenderer, WebGLRenderTarget, type Object3D,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { studioEnvironment } from './environment';
+
+export class Stage {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(24, 1, 8, 1400);
+  readonly controls: OrbitControls;
+  private composer: EffectComposer;
+  private ao: GTAOPass;
+  private slow = 0;
+  private sun = new DirectionalLight(0xfff3e2, 2.6);
+  private goal: { pos: Vector3; target: Vector3 } | null = null;
+
+  constructor(readonly host: HTMLElement) {
+    const r = (this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
+    r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
+    r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap;
+    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    host.append(r.domElement);
+    this.scene.background = new Color(0x15110e);
+    this.scene.fog = new Fog(0x15110e, 330, 900);
+    this.scene.environment = studioEnvironment(r);
+    this.scene.environmentIntensity = 0.95;
+
+    const s = this.sun;
+    s.position.set(-70, 130, -62); s.castShadow = true;
+    s.shadow.mapSize.set(4096, 4096); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 5;
+    const c = s.shadow.camera; c.left = -120; c.right = 120; c.top = 110; c.bottom = -110; c.near = 20; c.far = 320;
+    this.scene.add(s, s.target);
+
+    this.camera.position.set(0, 118, 74);
+    this.controls = new OrbitControls(this.camera, r.domElement);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 34, maxDistance: 260, maxPolarAngle: 1.42, zoomToCursor: true, panSpeed: 0.7, rotateSpeed: 0.75 });
+    this.controls.addEventListener('start', () => { this.goal = null; });
+
+    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(r, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
+    this.ao.updateGtaoMaterial({ radius: 2.2, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 12 });
+    this.composer.addPass(this.ao);
+    this.composer.addPass(new OutputPass());
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
+  }
+
+  resize() {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
+    // Keep the whole case in view on narrow screens.
+    this.camera.fov = w / h < 1 ? Math.min(46, 24 / (w / h)) : 24;
+    this.camera.updateProjectionMatrix();
+  }
+
+  set ambientOcclusion(on: boolean) { this.ao.enabled = on; }
+
+  /** Glide to a view. */
+  look(pos: Vector3, target = new Vector3()) { this.goal = { pos, target }; }
+
+  render(dt: number) {
+    if (this.goal) {
+      const k = 1 - Math.exp(-dt / 0.28);
+      this.camera.position.lerp(this.goal.pos, k); this.controls.target.lerp(this.goal.target, k);
+      if (this.camera.position.distanceTo(this.goal.pos) < 0.05) this.goal = null;
+    }
+    this.controls.update(dt);
+    this.composer.render(dt);
+    // Drop costly effects when the machine cannot keep up.
+    this.slow = dt > 1 / 28 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
+    if (this.slow > 2.5) {
+      this.slow = 0;
+      if (this.ao.enabled) this.ao.enabled = false;
+      else if (this.renderer.getPixelRatio() > 1) { this.renderer.setPixelRatio(1); this.resize(); }
+    }
+  }
+
+  /** Renders one object on a transparent background, for the parts tray. */
+  thumbnail(obj: Object3D, dir: Vector3, up: Vector3, size: number, out: CanvasRenderingContext2D) {
+    const s = new Scene(); s.environment = this.scene.environment; s.environmentIntensity = 1.05;
+    const g = new Group(); s.add(g);
+    const parent = obj.parent; g.add(obj);
+    const vis = obj.visible; obj.visible = true;
+    const box = new Box3().setFromObject(obj), c = box.getCenter(new Vector3());
+    const r = Math.max(0.8, box.getSize(new Vector3()).length() / 2);
+    const cam = new PerspectiveCamera(18, 1, 0.5, 2000);
+    cam.up.copy(up); cam.position.copy(c).addScaledVector(dir.clone().normalize(), (r / Math.sin((9 * Math.PI) / 180)) * 0.92); cam.lookAt(c);
+    const light = new DirectionalLight(0xffffff, 1.6); light.position.copy(c).addScaledVector(dir, 50).addScaledVector(up, 40); light.target.position.copy(c); s.add(light, light.target);
+    const { renderer: R } = this, pr = R.getPixelRatio(), w = this.host.clientWidth, h = this.host.clientHeight;
+    R.setPixelRatio(1); R.setSize(size, size, false); R.setClearColor(0, 0); R.clear();
+    R.render(s, cam);
+    out.clearRect(0, 0, size, size); out.drawImage(R.domElement, 0, 0);
+    R.setPixelRatio(pr); R.setSize(w, h);
+    obj.visible = vis; g.remove(obj); parent?.add(obj);
+  }
+}
