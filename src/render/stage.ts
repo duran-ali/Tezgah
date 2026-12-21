@@ -17,6 +17,7 @@ export class Stage {
   private composer: EffectComposer;
   private ao: GTAOPass;
   private slow = 0;
+  private lift = 0;
   private sun = new DirectionalLight(0xfff3e2, 2.6);
   private goal: { pos: Vector3; target: Vector3 } | null = null;
 
@@ -60,8 +61,14 @@ export class Stage {
     this.camera.aspect = w / h;
     // Keep the whole case in view on narrow screens.
     this.camera.fov = w / h < 1 ? Math.min(46, 24 / (w / h)) : 24;
+    // Raise the picture so the control bars do not cover the watch.
+    this.camera.setViewOffset(w, h, 0, this.lift, w, h);
     this.camera.updateProjectionMatrix();
   }
+  /** Pixels at the bottom of the stage taken by controls. */
+  set covered(px: number) { if (Math.abs(px / 2 - this.lift) > 1) { this.lift = px / 2; this.resize(); } }
+  /** Jump to the current goal without gliding. */
+  settle() { if (this.goal) { this.camera.position.copy(this.goal.pos); this.controls.target.copy(this.goal.target); this.goal = null; } }
 
   set ambientOcclusion(on: boolean) { this.ao.enabled = on; }
 

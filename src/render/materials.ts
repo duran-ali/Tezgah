@@ -34,13 +34,13 @@ export function createMaterials() {
     hairspring: metal(0x7d93c8, 0.25, { side: DoubleSide }),
     ruby: new MeshPhysicalMaterial({ color: 0x8f0020, roughness: 0.05, metalness: 0, ior: 1.6, envMapIntensity: 0.75, specularIntensity: 0.6, emissive: 0x50000f, emissiveIntensity: 0.5 }),
     hole: new MeshPhysicalMaterial({ color: 0x050506, roughness: 0.6 }),
-    dial: new MeshPhysicalMaterial({ color: 0x0c2350, metalness: 0.9, roughness: 0.36, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.5, clearcoatRoughness: 0.04 }),
+    dial: new MeshPhysicalMaterial({ color: 0x0c2350, metalness: 0.9, roughness: 0.36, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.2, clearcoatRoughness: 0.04 }),
     subDial: new MeshPhysicalMaterial({ color: 0x0a1b3e, metalness: 0.85, roughness: 0.3, normalMap: centred(circ.normal, 4.4), normalScale: new Vector2(2.4, 2.4), anisotropy: 0.6, anisotropyMap: centred(circ.aniso, 4.4), clearcoat: 0.7, clearcoatRoughness: 0.05 }),
     lume: new MeshPhysicalMaterial({ color: 0xe9ecdf, roughness: 0.7 }),
     caseBrushed: metal(0xc6c8cb, 0.3, { normalMap: tile(brush, 14, 5), normalScale: new Vector2(0.9, 0.9) }),
     casePolished: metal(0xe3e5e8, 0.06),
     glass: new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.045, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.77, depthWrite: false, envMapIntensity: 0.55 }),
-    ghost: new MeshPhysicalMaterial({ color: 0xbfd6e2, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false }),
+    ghost: new MeshPhysicalMaterial({ color: 0xbfd6e2, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.055, depthWrite: false }),
   };
 }
 export type Materials = ReturnType<typeof createMaterials>;

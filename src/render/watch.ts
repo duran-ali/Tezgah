@@ -21,6 +21,7 @@ export class Watch {
   readonly shown = new Set<PartId>();
   private flipT = 1; private flipFrom = 1; private flipTo = 1;
   private pull = 0;
+  private glass = false;
   private placing: Placing[] = [];
   onSeat: ((id: PartId) => void) | null = null;
   onScrew: (() => void) | null = null;
@@ -40,6 +41,8 @@ export class Watch {
   /** Which side is up (or turning up). */
   get side() { return this.flipTo === 0 ? 'back' : 'dial'; }
   get turning() { return this.flipT < 1; }
+  /** Finishes a turn at once. */
+  snap() { this.flipT = 1; this.root.rotation.x = Math.PI * this.flipTo; this.root.position.y = 0; }
   turnTo(side: 'back' | 'dial') {
     const to = side === 'back' ? 0 : 1;
     if (to === this.flipTo) return;
@@ -70,11 +73,13 @@ export class Watch {
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */
   setGlass(on: boolean) {
+    this.glass = on;
     for (const p of this.parts.values()) {
       if (!p.cover && p.id !== 'arbor' && p.id !== 'dial') continue;
       const target = p.id === 'arbor' ? (p.object.userData.lid as Group) : p.object;
       target.traverse((o) => {
         if (!(o instanceof Mesh)) return;
+        if (o.userData.print) { o.visible = !on; return; }
         o.userData.solid ??= o.material;
         o.material = on ? (Array.isArray(o.userData.solid) ? (o.userData.solid as Material[]).map(() => this.M.ghost) : this.M.ghost) : o.userData.solid;
         o.castShadow = !on;
@@ -91,6 +96,8 @@ export class Watch {
     }
     this.pull += ((m.stemOut ? 1 : 0) - this.pull) * (1 - Math.exp(-dt / 0.06));
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
+    // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.
+    if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
     const a = m.angles();
     for (const id of this.shown) this.parts.get(id)!.update?.(a, m, this.pull);
   }

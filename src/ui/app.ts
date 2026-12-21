@@ -1,0 +1,390 @@
+import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
+import { Sound } from '../audio';
+import { createMaterials } from '../render/materials';
+import { Stage } from '../render/stage';
+import { Watch } from '../render/watch';
+import { workshop } from '../render/workshop';
+import { Assembly, PART, PARTS, type Part, type PartId } from '../sim/assembly';
+import { TAU } from '../sim/constants';
+import { mod } from '../sim/gears';
+import { Movement } from '../sim/movement';
+import { el, hold } from './dom';
+
+const KEY = 'saat-atolyesi';
+const store = {
+  get() { try { return localStorage.getItem(KEY); } catch { return null; } },
+  set(v: string) { try { localStorage.setItem(KEY, v); } catch { /* private mode: progress is just not kept */ } },
+};
+
+/** Moments where the watch gains a new ability; the guide pauses there. */
+const MILESTONES: Partial<Record<PartId, { title: string; how: string; why: string }>> = {
+  ratchet: { title: 'Zemberek artık kurulabilir', how: '“Kur” düğmesine basılı tut ve tepenin çarkları nasıl çevirdiğini izle. Sonra “Çalıştır”a bas.', why: 'Henüz eşapman yok. Çarkları tutan bir şey olmadığı için bütün güç birkaç saniyede boşalacak. Bir saatin neden eşapmana ihtiyaç duyduğunu en iyi bu gösterir.' },
+  palletBridge: { title: 'Çarklar artık kilitleniyor', how: 'Biraz kur, sonra “Çalıştır”ı dene. Devam etmeden önce “Boşalt” ile zembereği gevşet.', why: 'Palet taşlarından biri kaçış çarkının dişini yakalar ve bırakmaz. Onu düzenli aralıklarla açacak parça balanstır.' },
+  balanceBridge: { title: 'Saat yaşıyor', how: 'Zembereği kur ve “Çalıştır”a bas. “Ağır çekim” ile palet çatalının her vuruşta ne yaptığını görebilirsin.', why: 'Balans saniyede 5 kez vurur. Her vuruşta kaçış çarkı 12° ilerler, bu hareket çarklardan geçip saniyeye, dakikaya ve saate dönüşür.' },
+};
+
+export class App {
+  private stage!: Stage;
+  private watch!: Watch;
+  private readonly movement = new Movement();
+  private readonly demo = new Movement();
+  private readonly assembly = new Assembly(this.movement);
+  private readonly sound = new Sound();
+  private inMenu = true;
+  private milestone: PartId | null = null;
+  private message = '';
+  private stateNote = '';
+  private glass = false;
+  private setTarget: number | null = null;
+  private setDir = 0;
+  private drag: { id: PartId; card: HTMLElement; startX: number; startY: number; live: boolean; snapped: boolean; over: boolean; pointer: number } | null = null;
+  private marker!: Mesh;
+  private readonly cards = new Map<PartId, HTMLElement>();
+  private readonly sizes = new Map<PartId, number>();
+  private last = 0;
+
+  // DOM
+  private readonly partsBox = el('aside.parts', { 'aria-label': 'Parçalar' });
+  private readonly stageBox = el('main.stage');
+  private readonly guide = el('div', { style: 'display:contents' });
+  private readonly count = el('span.count');
+  private readonly progress = el('progress', { max: PARTS.length, value: 0, 'aria-label': 'Montaj ilerlemesi' });
+  private readonly menu = el('div.menu');
+  private readonly stateText = el('p.state', { role: 'status' });
+  private readonly windBar = el('i');
+  private readonly dd = { wind: el('dd'), beat: el('dd'), amp: el('dd'), time: el('dd') };
+  private readonly meters = el('section.meters', { 'aria-label': 'Mekanizma durumu' });
+  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'crown' | 'back' | 'fwd' | 'now', HTMLButtonElement>;
+  private tools!: HTMLElement;
+  private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement;
+  private speedButtons: HTMLButtonElement[] = [];
+
+  constructor(private readonly root: HTMLElement) {}
+
+  async start() {
+    const bar = el('i'), load = el('div.load', {}, el('p', {}, 'Tezgâh hazırlanıyor'), bar);
+    this.root.append(load);
+    this.layout();
+    const pause = () => new Promise((r) => setTimeout(r));
+    try {
+      await Promise.all(['600', '400'].map((w) => document.fonts.load(`${w} 20px "Archivo Variable"`, 'SŞİÖĞ')));
+    } catch { /* system font is fine */ }
+    await pause();
+    try { this.stage = new Stage(this.stageBox); } catch {
+      load.replaceChildren(el('p', {}, 'Tarayıcın 3B görüntüyü (WebGL) açamadı. Donanım hızlandırmayı açıp sayfayı yenile ya da başka bir tarayıcı dene.'));
+      return;
+    }
+    const M = createMaterials();
+    this.watch = new Watch(M);
+    this.stage.scene.add(workshop(M), this.watch.root);
+    for (const [i, p] of PARTS.entries()) {
+      const model = this.watch.build(p.id);
+      const c = el('canvas', { width: 184, height: 184, 'aria-hidden': 'true' });
+      const dir = p.id === 'stem' ? new Vector3(1, 0.25, -1.1) : new Vector3(-0.55, 0.12, 1).multiply(new Vector3(1, 1, p.side === 'back' ? 1 : -1));
+      this.stage.thumbnail(model.object, dir, new Vector3(1, 0, 0), 184, c.getContext('2d')!);
+      const size = new Box3().setFromObject(model.object).getSize(new Vector3());
+      this.sizes.set(p.id, Math.max(size.x, size.y));
+      this.cards.set(p.id, this.card(p, c));
+      bar.style.transform = `scaleX(${(i + 1) / PARTS.length})`;
+      if (i % 3 === 0) await pause();
+    }
+    this.watch.attach();
+    this.marker = new Mesh(new RingGeometry(1, 1.3), new MeshBasicMaterial({ color: 0x2fb6ea, transparent: true, depthTest: false, side: 2 }));
+    this.marker.renderOrder = 10; this.marker.visible = false; this.watch.frame.add(this.marker);
+
+    this.watch.onSeat = () => this.sound.seat();
+    this.watch.onScrew = () => this.sound.screw();
+    this.movement.onTick = () => { if (this.movement.speed <= 1) this.sound.tick(); };
+    this.movement.onClick = () => this.sound.click();
+
+    this.assembly.load(store.get());
+    this.demo.caps = { canWind: true, canSet: true, motionWorks: true, mode: 'ticking' };
+    this.showMenu(); this.watch.snap(); this.stage.resize(); this.stage.settle();
+    load.remove();
+    requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
+  }
+
+  // ---------- layout ----------
+  private layout() {
+    const btn = (label: string, onclick?: () => void, cls = '') => el(`button${cls}` as 'button', { type: 'button', ...(onclick ? { onclick } : {}) }, label);
+    this.b = {
+      flip: btn('Saati çevir', () => this.flip()),
+      glass: btn('Köprüleri saydamlaştır', () => { this.glass = !this.glass; this.watch.setGlass(this.glass); this.refresh(); }),
+      sound: btn('Ses', () => { this.sound.enabled = !this.sound.enabled; this.sound.wake(); this.refresh(); }),
+      wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
+      release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
+      crown: btn('Tepeyi çek', () => this.toggleCrown()),
+      back: btn('Geri (basılı tut)'), fwd: btn('İleri (basılı tut)'), now: btn('Şimdiki saate getir', () => this.setNow()),
+    };
+    hold(this.b.wind, () => { this.sound.wake(); this.movement.winding = true; this.stateNote = ''; }, () => { this.movement.winding = false; this.refresh(); });
+    hold(this.b.back, () => { this.setTarget = null; this.setDir = -1; }, () => { this.setDir = 0; });
+    hold(this.b.fwd, () => { this.setTarget = null; this.setDir = 1; }, () => { this.setDir = 0; });
+    this.speedButtons = ([['Ağır çekim', 0.04], ['1×', 1], ['60×', 60], ['600×', 600]] as const).map(([l, v]) =>
+      btn(l, () => { this.setSpeed(v); }));
+    this.rowSpeed = el('div.row', { role: 'group', 'aria-label': 'Hız' }, ...this.speedButtons);
+    this.rowRun = el('div.row', {}, this.b.wind, this.b.run, this.b.release, this.b.crown);
+    this.rowSet = el('div.row', {}, this.b.back, this.b.fwd, this.b.now);
+    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowRun, el('div.row', {}, this.b.flip, this.b.glass, this.b.sound)));
+
+    this.meters.append(this.stateText,
+      el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
+      el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time));
+    const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), btn('Menü', () => this.showMenu(), '.link'), this.count, this.progress);
+    this.root.append(el('div.shell', {}, head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters)), this.menu);
+  }
+
+  private card(p: Part, c: HTMLCanvasElement) {
+    const card = el('button.card', { type: 'button', title: 'Sürükleyip kasaya bırak' }, c, p.name);
+    card.addEventListener('pointerdown', (e) => {
+      if (e.button || this.watch.busy) return;
+      this.drag = { id: p.id, card, startX: e.clientX, startY: e.clientY, live: false, snapped: false, over: false, pointer: e.pointerId };
+      card.setPointerCapture(e.pointerId);
+    });
+    card.addEventListener('pointermove', (e) => this.moveDrag(e));
+    card.addEventListener('pointerup', () => this.endDrag(true));
+    card.addEventListener('pointercancel', () => this.endDrag(false));
+    // Keyboard and plain tap: show this part's instructions.
+    card.addEventListener('click', () => { if (this.suppressClick) { this.suppressClick = false; return; } this.focusPart = p.id; this.milestone = null; this.message = ''; this.refresh(); this.view(p.id); });
+    return card;
+  }
+  private suppressClick = false;
+  private focusPart: PartId | null = null;
+  private get current(): Part | undefined { return this.focusPart && !this.assembly.installed.has(this.focusPart) ? PART[this.focusPart] : this.assembly.next; }
+
+  // ---------- menu ----------
+  private showMenu() {
+    if (this.drag) this.endDrag(false);
+    this.inMenu = true; this.movement.winding = false; this.setDir = 0;
+    document.body.classList.add('menuing');
+    this.watch.setGlass(false);
+    this.watch.clear(); for (const p of PARTS) if (p.id !== 'caseBack') this.watch.show(p.id);
+    this.demo.wind = 5; if (!this.demo.running) { this.demo.trainTime = 36531; this.demo.start(); }
+    this.watch.turnTo('back');
+    const n = this.assembly.installed.size, some = n > 0;
+    this.menu.hidden = false;
+    this.menu.replaceChildren(el('div', {}, el('h1', {}, 'Saat Atölyesi'),
+      el('p', {}, 'Boş bir kasayla başla, 6497-1 mekanizmasını parça parça kur ve kendi elinle çalıştır.'),
+      el('nav', {}, el('button.primary', { type: 'button', onclick: () => this.enter(false) }, some ? `Devam et (${n}/${PARTS.length})` : 'Atölyeye gir'),
+        some ? el('button.link', { type: 'button', onclick: () => this.enter(true) }, 'Baştan başla') : null)));
+    this.stage.controls.enabled = false;
+    this.stage.covered = 0;
+    this.framing();
+    this.stage.look(...this.heroView());
+  }
+  private heroView(): [Vector3, Vector3] {
+    return innerWidth > 900 ? [new Vector3(-4, 74, 52), new Vector3(-15, 0, 2)] : [new Vector3(0, 92, 62), new Vector3(0, 0, 12)];
+  }
+  private framing() { requestAnimationFrame(() => this.stage.resize()); }
+
+  private enter(fresh: boolean) {
+    this.sound.wake();
+    this.inMenu = false; this.menu.hidden = true; document.body.classList.remove('menuing');
+    this.stage.controls.enabled = true;
+    if (fresh) { this.assembly.reset(); Object.assign(this.movement, { wind: 0, amplitude: 0, trainTime: 0, stemOut: false, speed: 1, releasing: false }); this.movement.stop(); store.set(this.assembly.save()); this.milestone = null; }
+    this.watch.clear(); for (const id of this.assembly.installed) this.watch.show(id);
+    this.watch.setGlass(this.glass);
+    this.message = ''; this.stateNote = ''; this.focusPart = null;
+    this.framing(); this.rebuildTray(); this.toStep();
+  }
+
+  // ---------- steps ----------
+  private rebuildTray() {
+    this.partsBox.replaceChildren();
+    let group = '', grid: HTMLElement | null = null;
+    for (const p of PARTS) {
+      if (this.assembly.installed.has(p.id)) continue;
+      if (p.group !== group || !grid) { group = p.group; grid = el('div.grid'); this.partsBox.append(el('h2', {}, group), grid); }
+      grid.append(this.cards.get(p.id)!);
+    }
+    if (!group) this.partsBox.append(el('p.empty', {}, 'Tepsi boş. Bütün parçalar saatin içinde.'));
+  }
+
+  /** Turns the watch and moves the camera to where the current part goes. */
+  private toStep() {
+    this.refresh();
+    if (this.milestone) return;
+    const p = this.current;
+    if (p) { this.view(p.id); this.cards.get(p.id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    else { this.watch.turnTo('dial'); this.stage.look(new Vector3(0, 108, 68)); }
+  }
+  private view(id: PartId) {
+    const p = PART[id], m = this.watch.parts.get(id)!;
+    this.watch.turnTo(p.side);
+    // Movement (x, y) lies on the bench as (z, x); turning the watch over mirrors z.
+    const s = p.side === 'back' ? 1 : -1;
+    const at = new Vector3(m.anchor.y, 0, s * m.anchor.x).multiplyScalar(0.55);
+    const d = Math.min(1, Math.max(0.62, (this.sizes.get(id)! + 12) / 40));
+    this.stage.look(new Vector3(at.x, 112 * d, at.z + 70 * d), at);
+  }
+  private flip() { if (!this.watch.turning) { this.watch.turnTo(this.watch.side === 'back' ? 'dial' : 'back'); this.stage.look(new Vector3(0, 112, 70)); } }
+
+  private tryPlace(id: PartId) {
+    const r = this.assembly.check(id);
+    if (!r.ok) { this.message = r.reason; this.sound.refuse(); this.watch.hide(id); this.focusPart = id; this.milestone = null; this.refresh(); return; }
+    this.sound.wake();
+    this.message = ''; this.stateNote = '';
+    this.watch.turnTo(PART[id].side);
+    this.assembly.install(id);
+    store.set(this.assembly.save());
+    this.focusPart = null;
+    this.cards.get(id)!.classList.remove('held');
+    this.rebuildTray(); this.refresh(true);
+    this.watch.place(id, () => {
+      if (this.glass) this.watch.setGlass(true);
+      this.milestone = MILESTONES[id] ? id : null;
+      if (!this.inMenu) this.toStep();
+    });
+  }
+
+  // ---------- dragging ----------
+  private readonly ray = new Raycaster();
+  private moveDrag(e: PointerEvent) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (!d.live) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 7) return;
+      d.live = true; d.card.classList.add('held'); document.body.style.cursor = 'grabbing';
+      this.message = ''; this.milestone = null; this.focusPart = d.id; this.refresh(); this.watch.turnTo(PART[d.id].side);
+      const m = this.watch.parts.get(d.id)!;
+      const s = Math.min(19, Math.max(2.2, this.sizes.get(d.id)! / 2 + 0.6));
+      const r = d.id === 'stem' ? 3.6 : s;
+      this.marker.geometry.dispose(); this.marker.geometry = new RingGeometry(r - 0.3, r, 96);
+      this.marker.position.copy(m.anchor); this.marker.visible = true;
+    }
+    const box = this.stage.renderer.domElement.getBoundingClientRect();
+    d.over = e.clientX > box.left && e.clientX < box.right && e.clientY > box.top && e.clientY < box.bottom;
+    if (!d.over) { this.watch.hide(d.id); d.snapped = false; return; }
+    const m = this.watch.parts.get(d.id)!;
+    this.ray.setFromCamera(new Vector2(((e.clientX - box.left) / box.width) * 2 - 1, -((e.clientY - box.top) / box.height) * 2 + 1), this.stage.camera);
+    this.watch.root.updateMatrixWorld(true);
+    // Hover a little above the seat, on the side the part comes from.
+    const lift = m.from.clone().multiplyScalar(d.id === 'stem' ? 0 : 7);
+    const world = this.watch.frame.localToWorld(m.anchor.clone().add(lift));
+    const hit = this.ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -world.y), new Vector3());
+    if (!hit) return;
+    const off = this.watch.frame.worldToLocal(hit).sub(m.anchor);
+    const near = Math.hypot(off.x, off.y);
+    d.snapped = near < (d.id === 'stem' ? 11 : 5.5);
+    if (d.snapped) off.multiply(new Vector3(0.25, 0.25, 1));
+    if (d.id === 'stem' && off.y < 6) off.y = 6; // cannot pass through the case wall
+    this.watch.hover(d.id, off);
+  }
+  private endDrag(drop: boolean) {
+    const d = this.drag; this.drag = null;
+    if (!d) return;
+    document.body.style.cursor = ''; d.card.classList.remove('held'); this.marker.visible = false;
+    if (!d.live) return;
+    this.suppressClick = true; setTimeout(() => { this.suppressClick = false; });
+    if (drop && d.snapped) this.tryPlace(d.id);
+    else { this.watch.hide(d.id); if (drop && d.over) { this.message = 'Biraz daha yaklaş. Parçayı mavi halkanın üzerinde bırak.'; this.refresh(); } }
+  }
+
+  // ---------- running ----------
+  private toggleRun() {
+    this.sound.wake();
+    const m = this.movement;
+    if (m.running) { m.stop(); this.stateNote = m.caps.mode === 'freewheel' ? 'Çarkları parmak çubuğuyla durdurdun.' : 'Balansı durdurdun.'; }
+    else if (!m.start()) this.stateNote = 'Zemberek boş. Önce “Kur” düğmesine basılı tut.';
+    else this.stateNote = m.caps.mode === 'locked' ? 'Palet taşı kaçış çarkını yakaladı. Zemberek itiyor ama çarklar dönemiyor. Balans gerekiyor.' : '';
+    this.refresh();
+  }
+  private setSpeed(v: number) {
+    const slow = v < 1, wasSlow = this.movement.speed < 1;
+    this.movement.speed = v;
+    // Slow motion is for watching the pallet fork, so go and look at it.
+    if (this.watch.side === 'back' && slow) this.stage.look(new Vector3(-9, 44, 25), new Vector3(-8, 0, 7));
+    else if (wasSlow && !slow) this.stage.look(new Vector3(0, 112, 70));
+    this.refresh();
+  }
+  private toggleCrown() {
+    const m = this.movement;
+    m.stemOut = !m.stemOut; this.setTarget = null; this.setDir = 0; this.sound.wake(); this.sound.click();
+    this.stateNote = m.stemOut ? 'Tepe dışarıda. Kayar pinyon ayar çarkına geçti, artık ibreleri çeviriyor.' : '';
+    this.refresh();
+  }
+  private setNow() {
+    const n = new Date(), want = (n.getHours() % 12) * 3600 + n.getMinutes() * 60 + n.getSeconds();
+    const diff = mod(want - this.movement.displayTime + 21600, 43200) - 21600;
+    this.setTarget = this.movement.displayTime + diff;
+  }
+  private stepSetting(dt: number) {
+    const m = this.movement;
+    if (!m.stemOut) return;
+    if (this.setDir) m.turnHands(this.setDir * dt * TAU * 0.35);
+    else if (this.setTarget != null) {
+      const left = this.setTarget - m.displayTime;
+      const max = dt * 3600 * 1.6, s = Math.sign(left) * Math.min(Math.abs(left), Math.max(max * Math.min(1, Math.abs(left) / 900), dt * 60));
+      m.turnHands((s / 3600) * TAU);
+      if (Math.abs(left) < 0.5) this.setTarget = null;
+    }
+  }
+
+  // ---------- drawing ----------
+  private refresh(placing = false) {
+    const { b, movement: m, assembly: a } = this;
+    const n = a.installed.size;
+    this.count.textContent = `${n} / ${PARTS.length} parça`; this.progress.value = n;
+    const p = this.current, ms = this.milestone ? MILESTONES[this.milestone] : null;
+    for (const [id, c] of this.cards) c.classList.toggle('next', id === a.next?.id);
+    const kids: Node[] = [];
+    if (ms) kids.push(el('h1', {}, ms.title), el('p', {}, ms.how), el('p.why', {}, ms.why),
+      el('button.primary', { type: 'button', onclick: () => { this.milestone = null; this.toStep(); } }, 'Sonraki parçaya geç'));
+    else if (p) {
+      kids.push(el('p.ref', {}, `${PARTS.indexOf(p) + 1}. adım${p.ref ? `, ETA parça no. ${p.ref}` : ''}`), el('div', {}, el('h1', {}, p.name), el('p.en', { lang: 'en' }, p.en)), el('p', {}, p.how));
+      if (this.message) kids.push(el('p.note', { role: 'alert' }, this.message));
+      kids.push(el('button.primary', { type: 'button', disabled: placing, onclick: () => { if (!this.watch.busy) this.tryPlace(p.id); } }, 'Benim için yerleştir'));
+      if (this.focusPart && a.next && a.next.id !== p.id) kids.push(el('button.link', { type: 'button', onclick: () => { this.focusPart = null; this.message = ''; this.toStep(); } }, `Sıradakine dön: ${a.next.name}`));
+      kids.push(el('p.why', {}, p.why));
+    } else kids.push(el('h1', {}, 'Saatin tamam'), el('p', {}, 'Bütün parçalar yerinde. Kur, saati ayarla ve çalıştır. Arka camdan mekanizmayı izlemek için saati çevir.'));
+    this.guide.replaceChildren(...kids);
+
+    b.glass.setAttribute('aria-pressed', String(this.glass)); b.sound.setAttribute('aria-pressed', String(this.sound.enabled));
+    b.sound.textContent = this.sound.enabled ? 'Ses açık' : 'Ses kapalı';
+    this.rowRun.hidden = !m.caps.canWind && !m.caps.canSet;
+    b.wind.hidden = b.run.hidden = b.release.hidden = !m.caps.canWind;
+    b.crown.hidden = !m.caps.canSet; b.crown.textContent = m.stemOut ? 'Tepeyi it' : 'Tepeyi çek';
+    this.rowSet.hidden = !m.stemOut;
+    this.rowSpeed.hidden = m.caps.mode !== 'ticking';
+    this.speedButtons.forEach((s, i) => s.setAttribute('aria-pressed', String(m.speed === [0.04, 1, 60, 600][i])));
+    this.meters.hidden = !m.caps.canWind;
+    this.stage.covered = this.inMenu ? 0 : this.tools.offsetHeight;
+    this.readouts();
+  }
+
+  private readouts() {
+    const { movement: m, b, dd } = this;
+    if (!m.caps.canWind) return;
+    b.wind.disabled = m.stemOut || m.full; b.release.disabled = m.wind === 0;
+    b.run.textContent = m.running ? 'Durdur' : 'Çalıştır';
+    this.windBar.style.transform = `scaleX(${m.windFraction})`;
+    const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+    set(dd.wind, m.full ? 'Tam kurulu, 46 saat' : `${m.hoursLeft.toFixed(1).replace('.', ',')} saat`);
+    set(dd.beat, m.running && m.caps.mode === 'ticking' ? '18.000 / saat' : 'Yok');
+    set(dd.amp, `${Math.round((m.amplitude * 180) / Math.PI)}°`);
+    const s = mod(m.displayTime, 43200), two = (v: number) => String(Math.floor(v)).padStart(2, '0');
+    set(dd.time, m.caps.motionWorks ? `${two(Math.floor(s / 3600) || 12)}:${two((s % 3600) / 60)}` : 'Henüz yok');
+    set(this.stateText, m.winding && !m.full ? 'Tepe döndükçe tırnak dişlerin üzerinden atlıyor, zemberek mile sarılıyor.'
+      : m.freewheeling ? 'Eşapman yok. Çarklar boşa dönüyor ve zemberek hızla boşalıyor.'
+      : this.stateNote || (m.running ? 'Saat çalışıyor.' : m.wind > 0 ? 'Zemberek gergin, çalıştırmaya hazır.' : 'Zemberek boş.'));
+  }
+
+  private frame = (t: number) => {
+    const real = (t - this.last) / 1000; this.last = t;
+    const dt = Math.min(real, 0.1);
+    const m = this.inMenu ? this.demo : this.movement;
+    const was = m.running;
+    if (this.inMenu) this.demo.wind = 5; else this.stepSetting(dt);
+    m.step(dt);
+    this.watch.update(dt, m);
+    if (!this.inMenu) {
+      if (was && !m.running && m.wind === 0) { this.stateNote = m.caps.mode === 'freewheel' ? 'Bütün güç birkaç saniyede boşaldı. Eşapman olmadan saat olmaz.' : 'Zemberek bitti, saat durdu. Yeniden kurabilirsin.'; }
+      this.readouts();
+    }
+    if (this.marker.visible) (this.marker.material as MeshBasicMaterial).opacity = this.drag?.snapped ? 1 : 0.55 + 0.3 * Math.sin(t / 180);
+    this.stage.render(real);
+    requestAnimationFrame(this.frame);
+  };
+  /** For automated checks. */
+  get debug() { return { movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
+}

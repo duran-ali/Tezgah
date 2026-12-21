@@ -1,0 +1,92 @@
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c> [url] [screenshot dir]
+ * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/', out = process.argv[4];
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  p.setDefaultTimeout(15000);
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon|404/.test(m.text()) && errors.push(m.text()));
+  const order = [...require('node:fs').readFileSync(`${__dirname}/../src/sim/assembly.ts`, 'utf8').matchAll(/\{ id: '(\w+)'/g)].map((m) => m[1]);
+  const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
+  await p.goto(url);
+  if (seed) { await p.evaluate((v) => localStorage.setItem('saat-atolyesi', v), JSON.stringify({ v: 1, parts: order.slice(0, seed) })); await p.reload(); }
+  const enter = p.getByRole('button', { name: seed ? /^Devam et/ : 'Atölyeye gir' });
+  await enter.waitFor({ timeout: 40000 });
+  // Software rendering is slow: draw only when a picture is wanted.
+  await p.evaluate(() => { const s = window.saat.debug.stage; const real = s.render.bind(s); s.render = () => { s.controls.update(0.016); if (s.goalSnap) return; }; window.draw = () => { for (let i = 0; i < 40; i++) { const g = s.goal; if (!g) break; s.camera.position.lerp(g.pos, 0.3); s.controls.target.lerp(g.target, 0.3); } s.controls.update(0.016); real(0.016); }; });
+  const shot = async (n) => { if (!out) return; await p.evaluate(() => window.draw()); const d = p.screenshot({ path: `${out}/${n}.png` }); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.draw(); r(); }))); await d; };
+  const st = (f) => p.evaluate(f);
+  const idle = () => p.waitForFunction(() => !window.saat.debug.watch.busy);
+  if (part === 'a') await shot('ui-menu');
+  await enter.click();
+  await idle();
+
+  const until = async (id) => {
+    for (;;) {
+      const next = await st(() => window.saat.debug.assembly.next?.id); if (!next) return;
+      const go = p.getByRole('button', { name: 'Sonraki parçaya geç' }); if (await go.isVisible()) { await go.click(); await idle(); }
+      await p.getByRole('button', { name: 'Benim için yerleştir' }).click();
+      await p.waitForFunction((n) => window.saat.debug.assembly.installed.has(n) && !window.saat.debug.watch.busy, next);
+      if (next === id) return idle();
+    }
+  };
+  const holdWind = async (ms) => { const w = await p.getByRole('button', { name: /^Kur/ }).boundingBox(); await p.mouse.move(w.x + 20, w.y + 20); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
+  const mv = () => st(() => { const m = window.saat.debug.movement; return { wind: m.wind, run: m.running, t: m.trainTime, amp: m.amplitude, mode: m.caps.mode, disp: m.displayTime }; });
+
+  if (part === 'a') {
+  // Wrong order is refused with a reason.
+  await p.locator('.card', { hasText: /^Zemberek$/ }).click(); await idle();
+  await p.getByRole('button', { name: 'Benim için yerleştir' }).click();
+  assert.match(await p.locator('.note').innerText(), /Önce şunlar yerinde olmalı: Zemberek kovanı/); await shot('ui-refused');
+  await p.getByRole('button', { name: /Sıradakine dön/ }).click(); await idle();
+
+  // Drag and drop the main plate.
+  const dragTo = async (name, id, dx = 0) => {
+    const c = await p.locator('.card', { hasText: name }).first().boundingBox();
+    await p.evaluate(() => window.draw());
+    const at = await p.evaluate((id) => { const { watch, stage } = window.saat.debug; watch.root.updateMatrixWorld(true); stage.camera.updateMatrixWorld(); const m = watch.parts.get(id); const v = watch.frame.localToWorld(m.anchor.clone().addScaledVector(m.from, 7)).project(stage.camera); const r = stage.renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }, id);
+    await p.mouse.move(c.x + 40, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + 120, c.y + 60, { steps: 3 }); await p.mouse.move(at[0] + dx, at[1], { steps: 6 });
+  };
+  await dragTo('Ana platin', 'plate', 160); await shot('ui-drag'); await p.mouse.up();
+  assert.match(await p.locator('.note').innerText(), /Biraz daha yaklaş/);
+  await dragTo('Ana platin', 'plate'); await p.mouse.up();
+  await p.waitForFunction(() => window.saat.debug.assembly.installed.has('plate')); await idle();
+
+  await until('jumper'); await shot('ui-keyless');
+  await until('mainspring'); await shot('ui-spring');
+  await until('ratchet');
+  await p.getByRole('heading', { name: 'Zemberek artık kurulabilir' }).waitFor();
+  await holdWind(1500); const m = await mv(); assert.ok(m.wind > 0.4, 'wound ' + m.wind); await shot('ui-wound');
+  await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForFunction(() => window.saat.debug.movement.wind === 0);
+  await p.getByText('Eşapman olmadan saat olmaz').waitFor();
+
+  }
+  if (part === 'b') {
+  await until('palletBridge'); await holdWind(600); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText('Palet taşı kaçış çarkını yakaladı').waitFor();
+  await p.getByRole('button', { name: 'Sonraki parçaya geç' }).click(); await idle();
+  await p.getByRole('button', { name: 'Benim için yerleştir' }).click(); assert.match(await p.locator('.note').innerText(), /Boşalt/);
+  await p.getByRole('button', { name: 'Boşalt' }).click(); await p.waitForFunction(() => window.saat.debug.movement.wind === 0);
+  await until('balanceBridge'); await holdWind(3000); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(1500);
+  const a = await mv(), t0 = Date.now(); await p.waitForTimeout(3000); const c = await mv(), el = (Date.now() - t0) / 1000;
+  assert.ok(Math.abs(c.t - a.t - el) < 0.6, `keeps time: ${c.t - a.t} vs ${el}`); assert.ok(c.amp > 3); await shot('ui-ticking');
+  await p.getByRole('button', { name: 'Köprüleri saydamlaştır' }).click(); await shot('ui-glass'); await p.getByRole('button', { name: 'Köprüleri saydamlaştır' }).click();
+    await p.getByRole('button', { name: 'Ağır çekim' }).click(); await shot('ui-slow');
+  }
+  if (part === 'c') {
+  await until(null); await idle(); await shot('ui-done');
+  await holdWind(2500); await p.getByRole('button', { name: 'Tepeyi çek' }).click(); await p.getByRole('button', { name: 'Şimdiki saate getir' }).click();
+  await p.waitForFunction(() => { const n = new Date(), w = (n.getHours() % 12) * 3600 + n.getMinutes() * 60, d = window.saat.debug.movement.displayTime; return Math.abs(((((d - w) % 43200) + 43200 + 21600) % 43200) - 21600) < 62; });
+  await p.getByRole('button', { name: 'Tepeyi it' }).click(); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(800); await shot('ui-final');
+
+  // Progress survives a reload.
+  await p.reload(); await p.getByRole('button', { name: 'Devam et (36/36)' }).waitFor({ timeout: 40000 });
+  await p.setViewportSize({ width: 390, height: 844 }); await p.getByRole('button', { name: /^Devam/ }).click(); await p.waitForTimeout(1500); if (out) await p.screenshot({ path: `${out}/ui-phone-full.png` });
+  await p.getByRole('button', { name: 'Menü' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500);
+  if (out) await p.screenshot({ path: `${out}/ui-phone.png` });
+  }
+  assert.deepEqual(errors, []);
+  console.log(`E2E ${part} OK`); await b.close();
+})().catch((e) => { console.error(`E2E ${part} FAILED`, e.message.slice(0, 900)); process.exit(1); });

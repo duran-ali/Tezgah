@@ -16,7 +16,7 @@ export function print(w: number, h: number, px: number, dialSide: boolean, draw:
   const t = canvasTexture(Math.round(w * px), Math.round(h * px), (g) => { g.scale(px, px); g.translate(w / 2, h / 2); draw(g); });
   const m = new Mesh(new PlaneGeometry(w, h), new MeshPhysicalMaterial({ map: t, transparent: true, roughness: metal ? 0.3 : 0.6, metalness: metal ? 0.6 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   if (dialSide) m.applyMatrix4(new Matrix4().set(0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1));
-  m.receiveShadow = true;
+  m.receiveShadow = true; m.userData.print = true;
   return m;
 }
 
