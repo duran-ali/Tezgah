@@ -49,7 +49,17 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     { const q0 = await turn(); await p.waitForFunction((q) => { const r = window.saat.debug.showcase.watch.root.quaternion; return Math.abs(r.dot(r.clone().fromArray(q))) < 0.995; }, q0, { timeout: 30000 });
       const lost = await p.evaluate(() => { const { showcase: h, stage: s } = window.saat.debug, out = []; h.wander = () => {}; for (let i = 0; i < 24; i++) { h.at(i * 0.9, i * 0.262); h.step(0, s, innerWidth > innerHeight); h.watch.root.updateMatrixWorld(true); s.camera.updateMatrixWorld(); for (const [id, m] of h.watch.parts) if (id !== 'stem') { const v = m.object.localToWorld(m.anchor.clone()).project(s.camera); if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1) out.push(`${id} ${i}`); } const V = h.watch.root.position.constructor, tilt = Math.abs(new V(0, 1, 0).applyQuaternion(h.watch.root.quaternion).z); if (tilt > 0.75) out.push(`end on ${i}`); } h.at(0, 0); return out; });
       assert.deepEqual(lost, []); }
-    await p.getByRole('button', { name: 'Topla' }).click(); await open(0); await p.getByRole('button', { name: 'Genişlet' }).click(); await open(1);
+    // However it was turned, moved and zoomed, "Topla" brings back the opening view.
+    { const view = () => p.evaluate(() => { const { showcase: h, stage: s } = window.saat.debug, r = h.watch.root; return [...r.quaternion.toArray(), ...r.position.toArray(), s.camera.position.length()]; });
+      const shut = async () => { await p.getByRole('button', { name: 'Topla' }).click(); await open(0); await p.waitForFunction(() => { const h = window.saat.debug.showcase; return h.homing >= 1 && Math.abs(h.zoom - 1) < 1e-3 && h.off.length() < 1e-2; }); return view(); };
+      const first = await shut(); await p.getByRole('button', { name: 'Genişlet' }).click(); await open(1);
+      await p.mouse.move(800, 300); await p.mouse.down(); await p.mouse.move(560, 420, { steps: 8 }); await p.mouse.up(); await p.getByRole('button', { name: 'Yaklaş' }).click();
+      await p.locator('.zoom .slide').click(); await p.mouse.move(800, 300); await p.mouse.down(); await p.mouse.move(740, 330, { steps: 6 }); await p.mouse.up(); await wait(300);
+      const off = await view(); assert.ok(first.some((v, i) => Math.abs(v - off[i]) > 0.1), 'nothing moved');
+      const again = await shut(); first.forEach((v, i) => assert.ok(Math.abs(v - again[i]) < 0.02, `not the opening view: ${again} instead of ${first}`));
+      assert.equal(await p.locator('.zoom .slide').getAttribute('aria-pressed'), 'false');
+      const d = await p.evaluate(() => { const r = window.saat.debug.showcase.watch.root; return r.position.clone().set(0, -1, 0).applyQuaternion(r.quaternion).toArray(); }); assert.ok(d[0] > 0.3 && d[1] > 0.2 && d[2] > 0.3, `the dial looks along ${d}`); }
+    await p.getByRole('button', { name: 'Genişlet' }).click(); await open(1);
     // Touching a part names it. Another part takes its place; Escape, the button and empty space close it.
     const names = await p.evaluate(() => Object.fromEntries(window.saat.debug.showcase.watch.cal.parts.map((x) => [x.id, [x.name, x.en, x.brief ?? x.why]])));
     for (const id of ['plate', 'barrel', 'dial']) {
@@ -110,7 +120,10 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
       const at = await spot(p, 'plate', 'shop'); assert.ok(at, `plate out of reach, ${side}`); await p.mouse.click(...at); await bubble.waitFor(); assert.equal(await chosen(), 'plate'); await p.keyboard.press('Escape');
       if (side === 'dial') { await tools.getByRole('button', { name: 'Saati çevir' }).click(); await shop(() => { const w = window.saat.debug.watch; return w.side === 'back' && !w.turning && !w.moving && w.openness > 0.999; }); }
     }
-    await tools.getByRole('button', { name: 'Topla' }).click(); await shop(() => window.saat.debug.watch.openness === 0 && !window.saat.debug.watch.moving);
+    await tools.getByRole('button', { name: 'Topla' }).click(); await shop(() => { const w = window.saat.debug.watch; return w.openness === 0 && !w.moving && !w.turning; });
+    assert.equal(await p.evaluate(() => window.saat.debug.watch.side), 'dial'); // the side it was opened from
+    // Fitting a part of the other side closes the watch, turns it and leaves it closed.
+    assert.deepEqual(await p.evaluate(() => { const { watch: w, movement: m } = window.saat.debug, out = []; for (const side of ['back', 'dial']) { w.expand(true, true); w.expand(false); w.turnTo(side); for (let i = 0; i < 300; i++) w.update(1 / 60, m); out.push(w.side, w.openness, w.expanded, w.turning); } return out; }), ['back', 0, false, false, 'dial', 0, false, false]);
     const other = cal === '7001' ? '6498-1' : '7001'; await p.getByRole('button', { name: 'Ana sayfa' }).click(); await p.locator('.picker').getByRole('button', { name: other }).click(); await p.waitForFunction((c) => document.documentElement.dataset.calibre === c, other);
     // With nothing fitted there is nothing to take apart.
     await p.getByRole('button', { name: 'Atölyeye gir' }).click(); await wait(300); assert.equal(await tools.getByRole('button', { name: 'Genişlet' }).count(), 0);

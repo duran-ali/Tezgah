@@ -351,7 +351,7 @@ export class App implements Host {
   }
 
   // ---------- taken apart ----------
-  private expandWelcome(on: boolean, atOnce = !this.moves) { this.ask(null); this.showcase.watch.expand(on, atOnce); this.showcase.whole(); this.home.expanded(on); this.stale = true; }
+  private expandWelcome(on: boolean, atOnce = !this.moves) { this.ask(null); this.showcase.watch.expand(on, atOnce); if (on) this.showcase.whole(); else { this.showcase.rest(atOnce); this.slideMode(false); } this.home.expanded(on); this.stale = true; }
   /** The buttons of the welcome screen. */
   expandHero() { this.expandWelcome(!this.showcase.watch.expanded); }
   zoomHero(f: number) {
@@ -367,7 +367,7 @@ export class App implements Host {
   }
   slideHero() { this.slideMode(!this.sliding); }
   private expandBench(on: boolean) {
-    this.ask(null); this.watch.expand(on, !this.moves); this.stage.tall = on; if (!on) this.slideMode(false);
+    this.ask(null); this.watch.expand(on, !this.moves, true); this.stage.tall = on; if (!on) this.slideMode(false);
     this.refresh(); // the controls make room first
     if (on) {
       // Seen from 30 degrees above, the whole column between the case and the last part.

@@ -24,7 +24,7 @@ export class Watch {
   readonly frame = new Group();
   readonly parts = new Map<PartId, Part>();
   readonly shown = new Set<PartId>();
-  private flipT = 1; private flipFrom = 1; private flipTo = 1;
+  private flipT = 1; private flipFrom = 1; private flipTo: 0 | 1 = 1;
   private pull = 0;
   private glass = false;
   private placing: Placing[] = [];
@@ -61,15 +61,16 @@ export class Watch {
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
 
   /** Which side is up (or turning up). */
-  get side() { return (this.waiting ?? this.flipTo) === 0 ? 'back' : 'dial'; }
+  get side() { return (this.after ?? this.waiting ?? this.flipTo) === 0 ? 'back' : 'dial'; }
   get turning() { return this.flipT < 1; }
   /** Finishes a turn at once. */
   snap() { this.flipT = 1; this.root.rotation.x = Math.PI * this.flipTo; this.root.position.y = 0; this.drape(); }
   turnTo(side: 'back' | 'dial') {
     const to = side === 'back' ? 0 : 1;
-    if (to === (this.waiting ?? this.flipTo)) return;
+    if (to === (this.after ?? this.waiting ?? this.flipTo)) return;
+    this.after = null;
     // Taken apart, the watch closes first, turns, and opens towards the new side.
-    if (this.apart > 0) { this.waiting = to; this.wide = false; return; }
+    if (this.apart > 0) { if (this.expanded) { this.waiting = to; this.wide = false; } else this.after = to; return; }
     this.flipFrom = this.root.rotation.x / Math.PI; this.flipTo = to; this.flipT = 0;
   }
 
@@ -93,17 +94,21 @@ export class Watch {
   private apart = 0;
   private wide = false;
   private waiting: 0 | 1 | null = null;
+  /** The side to turn up once closed, and the one that was up before the watch was taken apart. */
+  private after: 0 | 1 | null = null;
+  private before: 0 | 1 = 0;
   private places = new Map<PartId, Place>();
   /** Lets every part float clear of the next one, or puts them back. */
-  expand(on: boolean, atOnce = false) {
-    this.waiting = null;
+  expand(on: boolean, atOnce = false, back = false) {
+    if (on && !this.apart && this.waiting === null) this.before = this.after ?? this.flipTo;
+    this.waiting = null; this.after = !on && back && this.before !== this.flipTo ? this.before : null;
     if (on && !this.apart) this.places = spread(this.cal, this.parts, this.shown, this.side);
     this.wide = on; if (atOnce) { this.apart = on ? 1 : 0; this.arrange(); }
   }
   /** Puts the parts at one moment of the way, for still pictures. */
   at(k: number) { this.apart = k; this.arrange(); }
   get expanded() { return this.wide || this.waiting !== null; }
-  get moving() { return this.apart !== (this.wide ? 1 : 0) || this.waiting !== null; }
+  get moving() { return this.apart !== (this.wide ? 1 : 0) || this.waiting !== null || this.after !== null; }
   /** 0 closed, 1 apart, eased. */
   get openness() { return progress(this.apart, 1); }
   /** From the case to the last floating part, millimetres, in the direction of the bridges. */
@@ -119,7 +124,9 @@ export class Watch {
   }
   private stepApart(dt: number) {
     if (this.wide ? this.apart < 1 : this.apart > 0) { this.apart = Math.min(1, Math.max(0, this.apart + (this.wide ? dt / 2.6 : -dt / 1.5))); this.arrange(); }
-    if (this.waiting === null || this.apart > 0) return;
+    if (this.apart > 0) return;
+    if (this.after !== null) { const to = this.after; this.after = null; this.turnTo(to ? 'dial' : 'back'); }
+    if (this.waiting === null) return;
     if (this.flipTo !== this.waiting) { const to = this.waiting; this.waiting = null; this.turnTo(to ? 'dial' : 'back'); this.waiting = to; } else if (!this.turning) this.expand(true);
   }
 
@@ -160,7 +167,7 @@ export class Watch {
   }
   /** Frees the GPU memory of this watch when another calibre takes its place. */
   dispose() { this.root.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); if (o.userData.print) { const m = o.material as MeshPhysicalMaterial; m.map?.dispose(); m.dispose(); } } }); this.root.removeFromParent(); }
-  clear() { this.mark(null); this.apart = 0; this.wide = false; this.waiting = null; this.places.clear(); this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
+  clear() { this.mark(null); this.apart = 0; this.wide = false; this.waiting = this.after = null; this.places.clear(); this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */
   setGlass(on: boolean) {

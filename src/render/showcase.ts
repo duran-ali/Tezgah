@@ -44,6 +44,8 @@ export class Showcase {
   private touched = false;
   /** Turning by itself: how far round and how far over, how long nobody has touched it, and how far it is back on its way. */
   private round = 0; private lean = 0; private idle = 0; private follow = 0; private back = 3; private from = new Quaternion();
+  /** How far it is on its way back to the opening view; 1 when it is not going there. */
+  private homing = 1;
   /** Somebody is reading about a part. */
   asked = false;
   private spin: [number, number] = [0, 0];
@@ -63,7 +65,7 @@ export class Showcase {
     tellTime(this.movement);
   }
   /** Somebody took the watch in hand: it stops turning for a while. */
-  private held() { this.touched = true; this.idle = this.follow = 0; }
+  private held() { this.touched = true; this.homing = 1; this.idle = this.follow = 0; }
   /** Turns the watch like a ball under the finger; pixels. */
   drag(dx: number, dy: number, dt: number) {
     this.held(); this.rotate(dx * 0.0075, dy * 0.0075);
@@ -75,6 +77,11 @@ export class Showcase {
     this.held();
     this.zoomTo = Math.min(FAR, Math.max(NEAR, this.zoomTo / f));
     if (this.zoomTo > 0.97) this.offTo.set(0, 0, 0); // the whole watch fits again
+  }
+  /** Puts the watch back the way the page opened with it, over the time it needs to close. */
+  rest(atOnce: boolean) {
+    this.whole(); this.spin = [0, 0]; this.touched = false; this.round = this.lean = 0;
+    this.from.copy(this.turn); this.homing = atOnce ? 1 : 0; if (atOnce) this.turn = this.pose(0, 0);
   }
   /** Back to the whole watch. */
   whole() { this.idle = this.follow = 0; this.zoomTo = 1; this.offTo.set(0, 0, 0); }
@@ -117,7 +124,7 @@ export class Showcase {
   private pose(round: number, lean: number) { return facing(leaning(this.wide ? REST.wide : REST.tall, lean)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), round)); }
   /** Turns slowly while nobody holds the watch, reads about a part or looks at it from close by. */
   private wander(dt: number) {
-    const free = this.watch.expanded && !this.watch.moving && !this.asked && this.zoomTo > 0.97 && this.offTo.lengthSq() < 1e-6;
+    const free = this.homing >= 1 && this.watch.expanded && !this.watch.moving && !this.asked && this.zoomTo > 0.97 && this.offTo.lengthSq() < 1e-6;
     if (!free) { this.idle = this.follow = 0; return; }
     if ((this.idle += dt) < (this.touched ? WAIT : 0.6)) return;
     if (!this.follow) {
@@ -161,8 +168,9 @@ export class Showcase {
     if (size !== this.fitted) {
       this.fitted = size; this.wide = wide; this.shut = this.fit(stage, wide, false);
       this.fits = Array.from({ length: SAMPLES + 1 }, (_, i) => this.fit(stage, wide, true, (i / SAMPLES) * Math.PI)); this.open = this.fitting();
-      if (!this.touched) this.turn = this.pose(this.round, this.lean);
+      if (!this.touched && this.homing >= 1) this.turn = this.pose(this.round, this.lean);
     }
+    if (this.homing < 1) { this.homing = Math.min(1, this.homing + dt / 1.5); this.turn.copy(this.from).slerp(this.pose(0, 0), ease(this.homing)); }
     this.wander(dt);
     // The column is longest when seen from the side, so the camera moves with the lean.
     { const to = this.fitting(), f = 1 - Math.exp(-dt / 0.5); this.open = { dist: mix(this.open.dist, to.dist, f), aside: [mix(this.open.aside[0], to.aside[0], f), mix(this.open.aside[1], to.aside[1], f)] }; }
