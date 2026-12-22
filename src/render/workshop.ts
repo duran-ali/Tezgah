@@ -42,7 +42,8 @@ export function workshop(M: Materials) {
   const leaf = extrude(region(round([[0, -2.6], [60, -4.3], [112, -3.4], [112, 3.4], [60, 4.3], [0, 2.6], [-14, 0.45], [-22, 0.12], [-22, -0.12], [-14, -0.45]], [0, 8, 1.5, 1.5, 8, 0, 6, 0, 0, 6])), 0, 1, { top: 0.25, bottom: 0.1 });
   const tw = new Group();
   for (const s of [1, -1]) { const o = new Mesh(leaf, slots(M.caseBrushed, M.caseBrushed, M.casePolished, M.casePolished)); o.castShadow = o.receiveShadow = true; o.rotation.x = -Math.PI / 2; o.rotation.y = s * 0.018; o.position.y = s > 0 ? 3.4 : 0.4; tw.add(o); }
-  tw.position.set(-50, MAT_TOP + 0.3, -60); tw.rotation.y = 0.12; g.add(tw);
+  tw.position.set(-47, MAT_TOP + 0.3, -46); tw.rotation.y = -Math.PI / 2 - 0.07; // clear of the bracelet
+  g.add(tw);
 
   // Loupe standing on the mat.
   const l = new Group(); l.position.set(-82, MAT_TOP, 34); g.add(l);

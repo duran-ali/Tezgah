@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DETAILS, KEYS, LENGTH, moment, rotorAt } from '../src/render/film';
+import { DETAILS, KEYS, LENGTH, ROUNDS, detailAt, moment, rotorAt } from '../src/render/film';
+import { HALF, LINKS, PITCH, START, lying } from '../src/render/parts/bracelet';
 import { triangulate } from '../src/geo/solid';
 import { arc, type Ring } from '../src/geo/poly';
 
@@ -31,6 +32,23 @@ describe('welcome film', () => {
       expect(d.to - d.from).toBeGreaterThan(3); // long enough to read
     }
   });
+});
+
+it('explains each detail in the first two rounds only', () => {
+  expect(ROUNDS).toBe(2);
+  for (const d of DETAILS) { const t = (d.from + d.to) / 2; expect([0, 1, 2, 3, 40].map((n) => detailAt(t + n * LENGTH)?.name ?? null), d.name).toEqual([d.name, d.name, null, null, null]); }
+});
+
+it('lays the bracelet on the surface without sinking in', () => {
+  for (const [ground, tolerance] of [[() => -9, 0.6], [(x: number) => (x < 30 ? -6.9 : x < 86 ? -11.5 : -14.5), 0.9]] as [(x: number) => number, number][]) for (const dialUp of [true, false]) {
+    const s = dialUp ? -1 : 1, bend = lying(ground, dialUp); let x = START.x, h = s * START.z;
+    for (let i = 0; i < LINKS; i++) {
+      const a = s * bend[i]!; if (i) expect(Math.abs(bend[i]! - bend[i - 1]!)).toBeLessThan(0.25);
+      x += Math.cos(a) * PITCH; h += Math.sin(a) * PITCH;
+      expect(h - HALF, `link ${i}`).toBeGreaterThan(ground(x) - tolerance);
+    }
+    expect(h - HALF - ground(x)).toBeLessThan(0.6); // the end rests on it
+  }
 });
 
 it('keeps every hole open when a shape is cut into triangles', () => {

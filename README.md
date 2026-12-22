@@ -9,7 +9,7 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA/Peseux 7001 | Elle kurmalı | 23,3 mm | 21.600 | 57 sa | 36 | 2,5 mm incelik |
 | ETA 2824-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 50 | Rotor, tarih, saniye durdurma |
 
-Ana sayfa bir karşılama filmiyle açılır: çelik bilezikli bir 2824-2 kendi ekseninde döner, kamera kadrandan cam arka kapağın altındaki çalışan mekanizmaya kadar ayrıntılara yaklaşıp uzaklaşır.
+Ana sayfa bir karşılama filmiyle açılır: çelik bilezikli bir 2824-2 kendi ekseninde döner, kamera kadrandan cam arka kapağın altındaki çalışan mekanizmaya kadar ayrıntılara yaklaşıp uzaklaşır. Aşağı kaydırınca film durur ve mekanizmalara geçilir, yukarı dönünce kaldığı yerden sürer. Açıklama yazıları yalnızca ilk iki turda görünür.
 
 Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye girer ve yorum yazar.
 
@@ -25,12 +25,13 @@ npm run build         # dist/ klasörü
 npm run build:single  # dist/index.html, tek dosya
 ```
 
-Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `site`) birbirinden bağımsızdır:
+Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `film`, `site`) birbirinden bağımsızdır:
 
 ```bash
 node scripts/e2e.cjs a                                        # 6497-1
 node scripts/e2e.cjs c http://localhost:5173/ '' 2824-2       # başka bir mekanizma
-node scripts/e2e.cjs site                                     # ana sayfa, üyelik, yorum, puan
+node scripts/e2e.cjs film                                     # karşılama filmi ve kaydırma
+node scripts/e2e.cjs site                                     # üyelik, yorum, puan
 ```
 
 `scripts/live.cjs` gerçek Supabase istemcisini hazır yanıtlarla sınar. `scripts/stills.cjs` ana sayfadaki resimleri 3D modellerden yeniden üretir. `lab.html?c=7001` modeli istenen pozda gösterir, yalnızca geliştirme içindir.
@@ -54,7 +55,7 @@ Bu değerler boşken atölye çalışır, üyelik bölümleri "yakında" der. Yo
 - `src/geo`: dişli, köprü ve tornalanmış parça geometrisi.
 - `src/render/layout.ts`: köprü biçimleri, yükseklikler ve kadran, mekanizma başına.
 - `src/render/film.ts`: karşılama filmi. Süre, açı, uzaklık ve bakılan parça `KEYS` listesinde, yazılar `DETAILS` listesindedir.
-- `src/render/openwork.ts`: filmdeki saatin oyulmuş köprüleri. `src/render/parts/bracelet.ts`: çelik bilezik.
+- `src/render/openwork.ts`: filmdeki saatin oyulmuş köprüleri. `src/render/parts/bracelet.ts`: bütün saatlerin çelik bileziği. Saat tezgâhta tamamlanınca takılır ve yattığı yüzeye göre kıvrılır.
 - `src/render`: malzemeler, ışık, parçaların 3D modelleri, yerleştirme animasyonları.
 - `src/ui`: atölye ekranı, parça tepsisi, talimatlar, kumandalar.
 - `src/site`: ana sayfa, hesap, yorumlar, puanlar ve sunucu bağlantısı.

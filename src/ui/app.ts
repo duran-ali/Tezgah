@@ -39,8 +39,8 @@ export class App implements Host {
   private film!: Film;
   /** What the canvas shows on the front page: the welcome film, the poster below it, or nothing further down. */
   private scene: 'film' | 'poster' | 'none' = 'poster';
-  private playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  /** A stopped film is drawn only when something changed. */
+  private readonly moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** A film that stands still is drawn only when something changed. */
   private stale = true;
   /** Seconds the finished watch has run in this visit, and what that earned. */
   private proof = 0;
@@ -53,6 +53,8 @@ export class App implements Host {
   private demo!: Movement;
   private assembly!: Assembly;
   private switching = false;
+  /** The finished watch on the bench has its bracelet on. */
+  private worn = false;
   private readonly sound = new Sound();
   private inMenu = true;
   private milestone: PartId | null = null;
@@ -112,13 +114,13 @@ export class App implements Host {
     await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k * 0.8})`; });
     await pause();
     this.film = new Film(this.M); this.film.watch.root.visible = false; this.stage.scene.add(this.film.watch.root);
-    if (!this.playing) this.film.time = RESTING;
+    if (!this.moves) this.film.time = RESTING;
     bar.style.transform = 'scaleX(1)'; await pause();
     this.showMenu(); this.watch.snap(); this.stage.settle();
     load.remove();
     this.session.onChange(() => { if (!this.inMenu) this.refresh(); });
     this.home.load();
-    addEventListener('resize', () => { this.stale = true; });
+    addEventListener('resize', () => { this.stale = true; if (this.inMenu && !this.switching) this.fitPoster(); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
   }
@@ -190,7 +192,6 @@ export class App implements Host {
       el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dateLabel, this.dd.date));
     const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), this.title, btn('Ana sayfa', () => this.showMenu(), '.link'), this.count, this.meter);
     this.root.append(this.home.welcome, el('div.shell', {}, el('div.behind', {}, this.home.numeral, this.home.stills.poster), head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters), this.home.poster), this.home.page);
-    this.home.plays = this.playing;
   }
 
   private card(p: Part, c: HTMLCanvasElement) {
@@ -235,12 +236,19 @@ export class App implements Host {
     d.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); d.dateSet = n.getDate() - 1; d.start();
     this.watch.turnTo('dial'); this.home.reset(); this.home.refresh();
     this.setScene('poster'); this.stage.poster = true; this.stage.controls.enabled = false;
-    // On a phone the watch sits between the number and the text.
-    this.stage.covered = innerWidth <= 900 ? this.home.textHeight - innerWidth * 0.3 - 60 : 0;
-    this.framing(); this.stage.look(...this.heroView());
+    this.watch.wear('poster'); this.worn = false;
+    this.framing(); this.fitPoster();
     if (choose) this.home.poster.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' });
   }
-  play() { this.home.plays = this.playing = !this.playing; this.stale = true; return this.playing; }
+  /** Leaves room for the number and the text. */
+  private fitPoster() {
+    const phone = innerWidth <= 900, { textHeight, numeral } = this.home, s = document.documentElement.style;
+    // On a phone the watch sits between the number and the text, and the bracelet ends there.
+    s.setProperty('--above', `${numeral.offsetTop + numeral.offsetHeight + 6}px`); s.setProperty('--below', `${textHeight + 4}px`);
+    if (this.scene !== 'poster') return;
+    this.stage.covered = phone ? textHeight - innerWidth * 0.3 - 60 : 0;
+    this.stage.look(...this.heroView());
+  }
   /** Moves the one canvas between the two screens of the front page and leaves a picture where it was. */
   private setScene(to: 'film' | 'poster' | 'none') {
     const { stage, home } = this, was = this.scene;
@@ -256,7 +264,7 @@ export class App implements Host {
     document.documentElement.classList.toggle('filming', film);
     this.film.watch.root.visible = film; this.watch.root.visible = !film;
     stage.film = film;
-    if (!film) { stage.poster = true; stage.look(...this.heroView()); stage.settle(); }
+    if (!film) { stage.poster = true; this.fitPoster(); stage.settle(); }
   }
   async pick(id: CalibreId) {
     if (this.switching || id === this.cal.id) return;
@@ -284,6 +292,7 @@ export class App implements Host {
     this.proof = 0; this.earned = null;
     this.watch.clear(); for (const id of this.assembly.installed) this.watch.show(id);
     this.watch.setGlass(this.glass);
+    this.worn = !this.assembly.next; this.watch.wear(this.worn ? 'bench' : null);
     this.message = ''; this.stateNote = ''; this.focusPart = null;
     this.framing(); this.rebuildTray(); this.toStep();
   }
@@ -336,6 +345,7 @@ export class App implements Host {
     this.rebuildTray(); this.refresh(true);
     this.watch.place(id, () => {
       if (this.glass) this.watch.setGlass(true);
+      if (!this.assembly.next && !this.worn && !this.inMenu) { this.worn = true; this.watch.wear('bench', true); this.sound.seat(); }
       this.milestone = this.cal.spec.milestones[id] ? id : null;
       if (!this.inMenu) this.toStep();
     });
@@ -518,10 +528,12 @@ export class App implements Host {
       const y = scrollY, h = this.stageBox.clientHeight;
       this.setScene(y < h / 2 ? 'film' : y < h * 2 ? 'poster' : 'none');
     }
-    if (this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !this.playing && !this.stale)))) { requestAnimationFrame(this.frame); return; }
+    // The film runs while the welcome fills the screen. Scrolling on stops it, scrolling back lets it go on.
+    const rolling = this.moves && scrollY < 4;
+    if (this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
     if (this.inMenu && this.scene === 'film') {
       this.stale = false;
-      this.film.step(this.playing ? dt : 0, this.stage, innerWidth > 900); this.home.caption(this.playing ? this.film.detail : null);
+      this.film.step(rolling ? dt : 0, this.stage, innerWidth > 900); this.home.caption(this.moves ? this.film.detail : null);
       this.stage.render(real); requestAnimationFrame(this.frame);
       return;
     }

@@ -1,7 +1,7 @@
 /** Renders the pictures of the front page from the 3D models. Usage: node scripts/stills.cjs [dev server url] */
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
 const base = process.argv[2] || 'http://localhost:5173/', out = path.join(__dirname, '../src/assets');
-const flat = { poster: true, side: 'dial', time: 36531, wind: 5, cam: [0, 132, 6], at: [0, 0, 0] };
+const flat = { poster: true, bracelet: true, side: 'dial', time: 36531, wind: 5, cam: [0, 132, 6], at: [0, 0, 0] };
 const jobs = [
   ...['6497-1', '6498-1', '7001', '2824-2'].map((c) => ({ c, w: 560, h: 640, name: c, o: flat, dpr: 1 })),
   { c: '6497-1', w: 1600, h: 760, name: 'escapement', o: { side: 'back', phase: 0.6, hide: ['caseBack'], cam: [-19, 21, 17], at: [-5, 0, 3] } },

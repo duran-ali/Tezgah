@@ -4,10 +4,15 @@ import type { Movement } from '../sim/movement';
 import type { Materials } from './materials';
 import { BUILDERS } from './parts';
 import { caseMiddle } from './parts/body';
+import { Bracelet, between, lying, type Bend } from './parts/bracelet';
 import { Ctx, type Part } from './parts/common';
+import { MAT_TOP } from './workshop';
 
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 const inOut = (t: number) => t * t * (3 - 2 * t);
+
+/** What the watch lies on: the flat ground of the poster, or the case holder, the mat and the bench beyond it. */
+const SURFACE = { poster: () => -9, bench: (x: number) => (x < 30 ? MAT_TOP + 4.6 : x < 86 ? MAT_TOP : MAT_TOP - 3) };
 
 interface Placing { part: Part; t: number; from: Vector3; done: () => void; seated: boolean }
 
@@ -25,6 +30,9 @@ export class Watch {
   onSeat: ((id: PartId) => void) | null = null;
   onScrew: (() => void) | null = null;
 
+  readonly bracelet: Bracelet;
+  private lie: { dial: Bend; back: Bend } | null = null;
+  private arriving = 1;
   private readonly x: Ctx;
 
   constructor(readonly M: Materials, readonly cal: Calibre, open = false) {
@@ -34,8 +42,18 @@ export class Watch {
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
     this.root.add(this.frame);
     this.frame.add(caseMiddle(this.x).object);
+    this.bracelet = new Bracelet(M); this.bracelet.object.visible = false; this.frame.add(this.bracelet.object);
     this.root.rotation.x = Math.PI;
   }
+
+  /** Puts the bracelet on, lying on the given surface, or takes it off. `arrive` lets both halves slide in. */
+  wear(on: keyof typeof SURFACE | null, arrive = false) {
+    this.bracelet.object.visible = !!on; this.arriving = arrive ? 0 : 1; this.bracelet.apart = arrive ? 90 : 0;
+    this.lie = on && { dial: lying(SURFACE[on], true), back: lying(SURFACE[on], false) };
+    this.drape();
+  }
+  /** The links fall the other way when the watch is turned over. */
+  private drape() { if (this.lie) this.bracelet.pose(between(this.lie.back, this.lie.dial, this.root.rotation.x / Math.PI)); }
 
   build(id: PartId) { const p = BUILDERS[id](this.x); this.parts.set(id, p); p.object.visible = false; return p; }
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
@@ -44,7 +62,7 @@ export class Watch {
   get side() { return this.flipTo === 0 ? 'back' : 'dial'; }
   get turning() { return this.flipT < 1; }
   /** Finishes a turn at once. */
-  snap() { this.flipT = 1; this.root.rotation.x = Math.PI * this.flipTo; this.root.position.y = 0; }
+  snap() { this.flipT = 1; this.root.rotation.x = Math.PI * this.flipTo; this.root.position.y = 0; this.drape(); }
   turnTo(side: 'back' | 'dial') {
     const to = side === 'back' ? 0 : 1;
     if (to === this.flipTo) return;
@@ -97,7 +115,9 @@ export class Watch {
       const k = inOut(this.flipT);
       this.root.rotation.x = Math.PI * (this.flipFrom + (this.flipTo - this.flipFrom) * k);
       this.root.position.y = 26 * Math.sin(Math.PI * k);
+      this.drape();
     }
+    if (this.arriving < 1) { this.arriving = Math.min(1, this.arriving + dt / 0.9); this.bracelet.apart = 90 * (1 - ease(this.arriving)); }
     this.pull += (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06));
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
     // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.

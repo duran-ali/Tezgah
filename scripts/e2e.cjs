@@ -1,5 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site> [url] [screenshot dir] [calibre]
- * site: front page, account, comments, points (needs `npm run dev:demo`).
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film> [url] [screenshot dir] [calibre]
+ * film: welcome film and scrolling. site: account, comments, points (needs `npm run dev:demo`).
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -16,19 +16,32 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   await p.evaluate((c) => localStorage.setItem('saat-atolyesi:son', c), cal); await p.reload();
   await p.getByRole('button', { name: 'Atölyeye gir' }).waitFor({ timeout: 40000 });
   const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
-  if (part === 'site') {
-    const fill = (l, v) => p.getByLabel(l, { exact: true }).fill(v), points = () => p.locator('.score b').innerText();
-    await p.evaluate(() => { const s = window.saat.debug.stage; s.render = () => {}; });
-    // The welcome film plays, stops on request, leaves the stage to the poster and comes back.
+  // Software rendering is slow; these parts look at the page, not at the picture.
+  const quiet = () => p.evaluate(() => { window.saat.debug.stage.render = () => {}; });
+  if (part === 'site' || part === 'film') await quiet();
+  if (part === 'film') {
+    // The welcome film plays, leaves the stage to the poster and comes back.
     const film = () => p.evaluate(() => ({ t: window.saat.debug.film.time, on: document.documentElement.classList.contains('filming') })), wait = (ms) => p.waitForTimeout(ms);
     await p.waitForFunction(() => window.saat.debug.film.time > 0.2); assert.equal((await film()).on, true);
     await p.evaluate(() => { window.saat.debug.film.time = 30; }); await p.locator('.detail.on', { hasText: 'Balans' }).waitFor();
-    await p.getByRole('button', { name: 'Filmi durdur' }).click(); await wait(150); const held = (await film()).t; await wait(400); assert.equal((await film()).t, held);
-    await p.getByRole('button', { name: 'Filmi oynat' }).click(); await p.waitForFunction((t) => window.saat.debug.film.time > t, held);
-    await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => !document.documentElement.classList.contains('filming')); assert.equal(await p.evaluate(() => window.saat.debug.watch.root.visible && !window.saat.debug.film.watch.root.visible), true);
+    // From the third round on the film goes without words.
+    await p.evaluate(() => { window.saat.debug.film.time = 130; }); await p.waitForFunction(() => !document.querySelector('.detail.on')); await wait(300); assert.equal(await p.locator('.detail.on').count(), 0);
+    assert.equal(await p.getByRole('button', { name: /Filmi/ }).count(), 0);
+    // One turn of the wheel leads to the movements and stops the film; scrolling back lets it go on from there.
+    await p.mouse.move(600, 300); await p.mouse.wheel(0, 500); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !document.documentElement.classList.contains('filming'));
+    const held = (await film()).t; await wait(500); assert.equal((await film()).t, held); assert.ok(held >= 130);
+    assert.deepEqual(await p.evaluate(() => { const { watch: w, film: f } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, f.watch.root.visible]; }), [true, true, false]);
+    await p.mouse.wheel(0, -500); await p.waitForFunction((t) => scrollY === 0 && document.documentElement.classList.contains('filming') && window.saat.debug.film.time > t, held);
+    await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
+    // The long page below is not caught by the snapping.
+    await p.mouse.wheel(0, 500); await p.waitForFunction(() => scrollY >= 2 * innerHeight - 2); await wait(300); await p.mouse.wheel(0, 260); await wait(700); assert.ok(await p.evaluate(() => scrollY > 2 * innerHeight + 150));
     await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForFunction(() => document.documentElement.classList.contains('filming'));
-    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await q.getByRole('button', { name: 'Filmi oynat' }).waitFor();
+    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
       const t = () => q.evaluate(() => window.saat.debug.film.time), a = await t(); await q.waitForTimeout(400); assert.equal(await t(), a); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth), 420); await q.close(); }
+    assert.deepEqual(errors, []); console.log('E2E film OK'); await b.close(); return;
+  }
+  if (part === 'site') {
+    const fill = (l, v) => p.getByLabel(l, { exact: true }).fill(v), points = () => p.locator('.score b').innerText();
     // The poster changes with the movement.
     await p.locator('.picker').getByRole('button', { name: '7001' }).click(); await p.waitForFunction(() => document.documentElement.dataset.calibre === '7001');
     await p.getByRole('button', { name: 'Mekanizmayı göster' }).click(); await p.getByRole('button', { name: 'Kadranı göster' }).waitFor();
@@ -48,7 +61,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     if (out) { await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/site-points.png` }); }
     await p.getByRole('button', { name: 'Sil', exact: true }).click(); await p.getByRole('button', { name: 'Silmeyi onayla' }).click(); await p.getByText('Henüz yorum yok').waitFor();
     // The session survives a reload; the visit is not counted twice; signing out leaves nothing behind.
-    const n = await p.locator('.visits b').innerText(); await p.reload(); await p.locator('.who', { hasText: 'Şule_7' }).waitFor({ timeout: 40000 }); assert.equal(await p.locator('.visits b').innerText(), n);
+    const n = await p.locator('.visits b').innerText(); await p.reload(); await p.locator('.who', { hasText: 'Şule_7' }).waitFor({ timeout: 40000 }); await quiet(); assert.equal(await p.locator('.visits b').innerText(), n);
     await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor(); assert.equal(await points(), '0');
     await p.locator('.who').click(); await fill('E-posta', 'yok@example.com'); await fill('Şifre', 'xxxxxxxx'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
     await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'Şule_7 200 puan' }).waitFor();
@@ -124,7 +137,9 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.getByRole('button', { name: 'Ağır çekim' }).click(); await shot('ui-slow');
   }
   if (part === 'c') {
-  await until(null); await idle(); await shot('ui-done');
+  // The bracelet goes on with the last part, not before.
+  const worn = () => st(() => window.saat.debug.watch.bracelet.object.visible); assert.equal(await worn(), false);
+  await until(null); await idle(); assert.equal(await worn(), true); await shot('ui-done');
   await holdWind(2500); await p.getByRole('button', { name: 'Saat ayarı' }).click(); await p.getByRole('button', { name: 'Şimdiki saate getir' }).click();
   await p.waitForFunction(() => { const n = new Date(), w = (n.getHours() % 12) * 3600 + n.getMinutes() * 60, d = window.saat.debug.movement.displayTime; return Math.abs(((((d - w) % 43200) + 43200 + 21600) % 43200) - 21600) < 62; });
   if (auto) {
@@ -141,8 +156,8 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
 
   // Progress survives a reload.
   await p.reload(); await p.getByRole('button', { name: `Devam et (${order.length}/${order.length})` }).waitFor({ timeout: 40000 });
-  await p.setViewportSize({ width: 390, height: 844 }); await p.getByRole('button', { name: /^Devam/ }).click(); await p.waitForTimeout(1500); if (out) await p.screenshot({ path: `${out}/ui-phone-full.png` });
-  await p.getByRole('button', { name: 'Ana sayfa' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500);
+  await p.setViewportSize({ width: 390, height: 844 }); await p.getByRole('button', { name: /^Devam/ }).click(); await p.waitForTimeout(1500); assert.equal(await worn(), true); if (out) await p.screenshot({ path: `${out}/ui-phone-full.png` });
+  await p.getByRole('button', { name: 'Ana sayfa' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500); assert.equal(await worn(), false);
   if (out) await p.screenshot({ path: `${out}/ui-phone.png` });
   }
   assert.deepEqual(errors, []);

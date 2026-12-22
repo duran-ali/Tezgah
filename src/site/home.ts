@@ -22,8 +22,6 @@ export interface Host {
   pick(id: CalibreId): Promise<void>;
   enter(fresh: boolean): void;
   flip(): 'back' | 'dial';
-  /** Stops or starts the welcome film; returns whether it plays. */
-  play(): boolean;
 }
 
 /** The front page: the welcome film, a poster for the chosen movement, then the catalogue, points, comments and the counter. */
@@ -33,7 +31,6 @@ export class Home {
   readonly stills = { film: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
   readonly welcome = el('section.welcome', { 'aria-label': 'Karşılama' });
   private readonly detail = el('p.detail', { 'aria-hidden': 'true' });
-  private readonly playing = el('button.quiet', { type: 'button', onclick: () => this.host.play() });
   readonly poster = el('section.poster', { id: 'sec', 'aria-label': 'Seçili mekanizma' });
   readonly page = el('div.page');
   private readonly who = el('button.who', { type: 'button', onclick: () => this.account.open() });
@@ -55,7 +52,7 @@ export class Home {
     this.welcome.append(this.stills.film, el('div.shade'), el('div.front', {}, head,
       el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
         el('p.sr', {}, 'Arka planda bir otomatik saat kendi ekseninde dönüyor. Önde kadranı, arkada cam kapağın altında çalışan mekanizması görünüyor.'),
-        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.playing)), this.detail));
+        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'))), this.detail));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
       s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar, yorumlar ve sayaç yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
@@ -107,7 +104,6 @@ export class Home {
     this.detail.classList.toggle('on', !!d);
     if (d && this.detail.dataset.name !== d.name) { this.detail.dataset.name = d.name; this.detail.replaceChildren(el('b', {}, d.name), d.text); }
   }
-  set plays(on: boolean) { this.playing.textContent = on ? 'Filmi durdur' : 'Filmi oynat'; }
   /** The poster always opens on the dial. */
   reset() { this.side = 'dial'; }
   private get turnLabel() { return this.side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }

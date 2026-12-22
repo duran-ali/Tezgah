@@ -1,55 +1,85 @@
-import { Group, InstancedMesh, Matrix4, Mesh, type BufferGeometry, type Material } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import { DEG } from '../../sim/constants';
 import { circle, cut, rect, region, round, union, type Region } from '../../geo/poly';
 import { extrude } from '../../geo/solid';
 import { slots, type Materials } from '../materials';
 
-/** Steel bracelet of the welcome watch: brushed links with two slim polished bars, lying open so the case back stays in sight. */
-const LINKS = 24, PITCH = 5.1, GAP = 0.14;
+export const LINKS = 24, PITCH = 5.1;
+const GAP = 0.14;
 /** Half widths across the bracelet, from the middle outwards: centre link, polished bar, outer link. */
 const ROWS = { centre: [0, 3.0], bar: [3.14, 4.3], outer: [4.44, 10.4] } as const;
-/** Where the bracelet leaves the end link, and how it bends away towards the wrist. */
-const START = { x: 25.1, z: 2.0 }, BEND = (i: number) => (13 + 62 * (1 - Math.exp(-i / 11))) * DEG;
+/** Half the thickness of the thickest row. */
+export const HALF = 1.38;
+/** Where the bracelet leaves the end link. */
+export const START = { x: 25.1, z: 2.0 };
 /** Narrower towards the clasp. */
 const TAPER = (i: number) => 1 - 0.2 * Math.min(1, i / 16);
 
-export function bracelet(M: Materials): Group {
-  const g = new Group(), L = PITCH - GAP;
-  const block = (x0: number, x1: number, a: number, b: number, r: number): Region => region(round(rect(x0, a, x1, b), r));
-  const pair = (x0: number, x1: number, [a, b]: readonly [number, number], r: number) => union(block(x0, x1, a, b, r), block(x0, x1, -b, -a, r));
-  const brushed = slots(M.linkBrushed, M.linkBrushed, M.casePolished, M.casePolished), shiny = slots(M.casePolished);
-  // The middle row sits half a link further on, as if riveted between the outer ones.
-  const rows: [BufferGeometry, Material[]][] = [
-    [extrude(pair(-L / 2, L / 2, ROWS.outer, 0.35), -1.25, 1.25, { top: 0.32, bottom: 0.32 }), brushed],
-    [extrude(pair(-L / 2, L / 2, ROWS.bar, 0.3), -1.38, 1.38, { top: 0.42, bottom: 0.42 }), shiny],
-    [extrude(block(-L / 2, L / 2, -ROWS.centre[1], ROWS.centre[1], 0.35), -1.3, 1.3, { top: 0.36, bottom: 0.36 }), brushed],
-  ];
-  const place = (at: number): Matrix4 => {
-    let x = START.x, z = START.z;
-    const whole = Math.floor(at), step = (n: number, k: number) => { x += Math.cos(BEND(n)) * PITCH * k; z += Math.sin(BEND(n)) * PITCH * k; };
-    for (let n = 0; n < whole; n++) step(n, 1);
-    step(whole, at - whole);
-    return new Matrix4().makeTranslation(x, 0, z).multiply(new Matrix4().makeRotationY(-BEND(at - 0.5))).multiply(new Matrix4().makeScale(1, TAPER(at), 1));
-  };
-  rows.forEach(([geo, mat], r) => {
-    const mesh = new InstancedMesh(geo, mat, LINKS * 2);
-    for (const [s, side] of [1, -1].entries()) for (let i = 0; i < LINKS; i++) {
-      // Half a turn about z puts the same links on the 6 o'clock side.
-      const m = place(i + (r === 2 ? 1 : 0.5));
-      mesh.setMatrixAt(s * LINKS + i, side === 1 ? m : new Matrix4().makeRotationZ(Math.PI).multiply(m));
-    }
-    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
-    g.add(mesh);
+/** Angle of every link; positive bends towards the wrist (+z). */
+export type Bend = number[];
+/** Open, curving gently back, so the case back of an upright watch stays in sight. */
+export const OPEN: Bend = Array.from({ length: LINKS + 1 }, (_, i) => (13 + 62 * (1 - Math.exp(-i / 11))) * DEG);
+/**
+ * Lying down: each link sinks towards the surface as far as its joint allows and then rests on it.
+ * `surface` gives the height under the bracelet at a distance from the centre of the watch.
+ */
+export function lying(surface: (x: number) => number, dialUp: boolean): Bend {
+  const s = dialUp ? -1 : 1;
+  let x = START.x, h = s * START.z, a = 0;
+  return Array.from({ length: LINKS + 1 }, () => {
+    // Aim a few links ahead, so the bracelet comes to rest without digging in.
+    const want = Math.atan2(surface(x + PITCH / 2) + HALF - h, 3 * PITCH);
+    a += Math.max(-14 * DEG, Math.min(14 * DEG, want - a));
+    x += Math.cos(a) * PITCH; h += Math.sin(a) * PITCH;
+    return s * a;
   });
-  // End links fill the space between the lugs and follow the case.
-  const [, w] = ROWS.outer;
-  const end = cut(round(rect(12, -w, START.x + 0.02, w), 0.3), circle(0, 0, 21.42, 220));
-  for (const turn of [0, Math.PI]) {
-    const e = new Group(); e.rotation.z = turn; g.add(e);
-    const mesh = new Mesh(extrude(end, 0.55, 3.15, { top: 0.3, bottom: 0.3 }), brushed);
-    mesh.castShadow = mesh.receiveShadow = true; e.add(mesh);
-    const tongue = new Mesh(extrude(block(START.x - 0.1, START.x + PITCH / 2 - GAP / 2, -ROWS.centre[1], ROWS.centre[1], 0.3), 0.75, 3.35, { top: 0.36, bottom: 0.36 }), brushed);
-    tongue.castShadow = tongue.receiveShadow = true; e.add(tongue);
+}
+export const between = (a: Bend, b: Bend, k: number): Bend => a.map((v, i) => v + (b[i]! - v) * k);
+
+/** Steel bracelet: brushed links with two slim polished bars, in two halves that hang on the lugs. */
+export class Bracelet {
+  readonly object = new Group();
+  private readonly halves: Group[] = [];
+  private readonly rows: { mesh: InstancedMesh; at: number }[] = [];
+
+  constructor(M: Materials) {
+    const L = PITCH - GAP;
+    const block = (x0: number, x1: number, a: number, b: number, r: number): Region => region(round(rect(x0, a, x1, b), r));
+    const pair = (x0: number, x1: number, [a, b]: readonly [number, number], r: number) => union(block(x0, x1, a, b, r), block(x0, x1, -b, -a, r));
+    const brushed = slots(M.linkBrushed, M.linkBrushed, M.casePolished, M.casePolished), shiny = slots(M.casePolished), c = ROWS.centre[1], w = ROWS.outer[1];
+    // The middle row sits half a link further on, as if riveted between the outer ones.
+    const rows: [BufferGeometry, Material[], number][] = [
+      [extrude(pair(-L / 2, L / 2, ROWS.outer, 0.35), -1.25, 1.25, { top: 0.32, bottom: 0.32 }), brushed, 0.5],
+      [extrude(pair(-L / 2, L / 2, ROWS.bar, 0.3), -HALF, HALF, { top: 0.42, bottom: 0.42 }), shiny, 0.5],
+      [extrude(block(-L / 2, L / 2, -c, c, 0.35), -1.3, 1.3, { top: 0.36, bottom: 0.36 }), brushed, 1],
+    ];
+    // End links fill the space between the lugs and follow the case.
+    const end = extrude(cut(round(rect(12, -w, START.x + 0.02, w), 0.3), circle(0, 0, 21.42, 220)), 0.55, 3.15, { top: 0.3, bottom: 0.3 });
+    const tongue = extrude(block(START.x - 0.1, START.x + PITCH / 2 - GAP / 2, -c, c, 0.3), 0.75, 3.35, { top: 0.36, bottom: 0.36 });
+    for (const turn of [0, Math.PI]) {
+      const side = new Group(), half = new Group(); side.rotation.z = turn; side.add(half); this.object.add(side); this.halves.push(half);
+      for (const [geo, mat, at] of rows) { const mesh = new InstancedMesh(geo, mat, LINKS); mesh.frustumCulled = false; this.rows.push({ mesh, at }); half.add(mesh); }
+      half.add(new Mesh(end, brushed), new Mesh(tongue, brushed));
+      for (const m of half.children) m.castShadow = m.receiveShadow = true;
+    }
+    this.pose(OPEN);
   }
-  return g;
+
+  pose(bend: Bend) {
+    const m = new Matrix4();
+    for (const { mesh, at } of this.rows) {
+      let x = START.x, z = START.z;
+      for (let i = 0; i < LINKS; i++) {
+        const a = bend[i]!, b = bend[i + 1]!;
+        // Row 1 lies on link i; the middle row bridges the joint between link i and the next.
+        const px = x + Math.cos(a) * PITCH * at, pz = z + Math.sin(a) * PITCH * at;
+        m.makeRotationY(-(at === 1 ? (a + b) / 2 : a)).scale(new Vector3(1, TAPER(i + at), 1)).setPosition(px, 0, pz);
+        mesh.setMatrixAt(i, m);
+        x += Math.cos(a) * PITCH; z += Math.sin(a) * PITCH;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  /** Pulls both halves away from the case, in millimetres. */
+  set apart(d: number) { for (const h of this.halves) h.position.x = d; }
 }

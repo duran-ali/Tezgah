@@ -4,7 +4,6 @@ import { calibre } from '../sim/calibres';
 import { DEG } from '../sim/constants';
 import { ALL_CAPS, Movement } from '../sim/movement';
 import type { Materials } from './materials';
-import { bracelet } from './parts/bracelet';
 import type { Stage } from './stage';
 import { Watch } from './watch';
 
@@ -34,7 +33,10 @@ export const DETAILS: Detail[] = [
   { from: 33.8, to: 37.6, name: 'Zemberek', text: 'Kovanın içinde sarılı durur, 42 saat yetecek gücü saklar.' },
   { from: 42, to: 46, name: 'Tepe', text: 'İçerideyken zembereği kurar, çekilince tarihi ve saati ayarlar.' },
 ];
-/** The picture for visitors who prefer no motion, and the one the film opens with when paused. */
+/** The words appear in the first rounds only. After that the film goes on without them. */
+export const ROUNDS = 2;
+export const detailAt = (time: number) => (time >= ROUNDS * LENGTH ? null : DETAILS.find((d) => wrap(time) >= d.from && wrap(time) < d.to) ?? null);
+/** The still picture for visitors who prefer no motion. */
 export const RESTING = 22.2;
 
 /** What is left of the watch when the dial faces the camera. */
@@ -82,7 +84,7 @@ export class Film {
     this.watch = new Watch(M, cal, true);
     for (const p of cal.parts) this.watch.build(p.id);
     this.watch.attach(); for (const p of cal.parts) this.watch.show(p.id);
-    this.watch.frame.add(bracelet(M));
+    this.watch.bracelet.object.visible = true; // as built: open, curving away from the camera
     this.inside = cal.parts.map((p) => p.id).filter((id) => !FRONT.has(id));
     this.watch.root.rotation.order = 'YXZ';
     this.movement = new Movement(cal);
@@ -94,7 +96,7 @@ export class Film {
     m.reset(); m.caps = ALL_CAPS(m.cal); m.wind = m.cal.windTurns * 0.9;
     m.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); m.dateSet = n.getDate() - 1; m.start();
   }
-  get detail() { const t = wrap(this.time); return DETAILS.find((d) => t >= d.from && t < d.to) ?? null; }
+  get detail() { return detailAt(this.time); }
 
   step(dt: number, stage: Stage, wide: boolean) {
     const m = this.movement;
