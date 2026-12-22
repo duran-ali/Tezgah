@@ -24,7 +24,12 @@ export type PartId =
   | 'dateCorrector' | 'dateRing' | 'dateWheel' | 'minuteBridge' | 'dateJumper' | 'datePlate' | 'dialRing'
   // 2893-2
   | 'crownIdler' | 'ratchetIdler' | 'clickPlate' | 'autoIdler' | 'twin' | 'rotorBearing'
-  | 'dateHolder' | 'dateGear' | 'hourStar' | 'gmtCorrector' | 'gmtWheel' | 'gmtHand';
+  | 'dateHolder' | 'dateGear' | 'hourStar' | 'gmtCorrector' | 'gmtWheel' | 'gmtHand'
+  // 7750
+  | 'rockingBar' | 'counterDriver' | 'camJumper' | 'chronoCam' | 'detent' | 'frictionSpring' | 'chronoLock' | 'chronoBridge' | 'leverSpring' | 'operatingLever'
+  | 'chronoWheel' | 'minuteCounter' | 'oscillator' | 'clutch' | 'hammer' | 'hammerSpring' | 'minuteJumper' | 'clutchSpring'
+  | 'drivingPinion' | 'dateGear' | 'dayWheel' | 'hourCounter' | 'hourHammer' | 'hourLock' | 'hourSpring' | 'calendarPlate' | 'dayJumper' | 'ringPlate' | 'dayDisc'
+  | 'minuteCounterHand' | 'hourCounterHand' | 'chronoHand' | 'pushers';
 
 export interface Part {
   id: PartId;
@@ -50,7 +55,7 @@ export const SHAFTS = [
   // 2893-2
   'gmt', 'crownIdler', 'ratchetIdler', 'autoIdler', 'twin', 'reverserB', 'hourDriver', 'hourStar', 'gmtCorrector',
   // 7750
-  'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
+  'driver', 'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
 ] as const;
 export type Shaft = (typeof SHAFTS)[number];
 
@@ -58,7 +63,8 @@ export type AxisName =
   | 'centre' | 'barrel' | 'third' | 'fourth' | 'escape' | 'pallet' | 'balance' | 'crownWheel' | 'click'
   | 'minute' | 'intermediate' | 'setting' | 'settingLever' | 'yoke'
   | 'great' | 'dateGear' | 'dateWheel' | 'corrector' | 'autoDriver' | 'reduction' | 'reverser' | 'aux'
-  | 'crownIdler' | 'ratchetIdler' | 'autoIdler' | 'twin' | 'hourStar' | 'gmtCorrector';
+  | 'crownIdler' | 'ratchetIdler' | 'autoIdler' | 'twin' | 'hourStar' | 'gmtCorrector'
+  | 'rocker' | 'dayWheel' | 'dayDisc' | 'oscillator' | 'counterDrive' | 'minuteCounter' | 'hourCounter' | 'clutch' | 'hammer' | 'lock' | 'lever' | 'detent';
 
 export type GearName =
   | 'barrel' | 'centrePinion' | 'centreWheel' | 'thirdPinion' | 'thirdWheel' | 'fourthPinion' | 'fourthWheel'
@@ -68,7 +74,8 @@ export type GearName =
   | 'driverPinion' | 'driverWheel' | 'reductionPinion' | 'reductionWheel' | 'reverserPinion'
   | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp'
   | 'crownIdler' | 'ratchetIdler' | 'ratchetIdlerPinion' | 'autoIdler' | 'autoIdlerPinion' | 'auxPinion' | 'twinSmall' | 'twinLarge' | 'reverserB'
-  | 'hourUpper' | 'hourDriver' | 'hourStar' | 'gmtWheel' | 'gmtCorrector' | 'gmtCorrectorPinion';
+  | 'hourUpper' | 'hourDriver' | 'hourStar' | 'gmtWheel' | 'gmtCorrector' | 'gmtCorrectorPinion'
+  | 'driver' | 'hourDriver' | 'dayWheel' | 'oscillatorLow' | 'counterDrive' | 'minuteCounter' | 'hourDrive';
 
 export interface Gear { z: number; axis: AxisName; shaft: Shaft }
 /** Functions beyond winding, setting and running. */

@@ -76,7 +76,7 @@ export function centreWheel(x: Ctx) {
 export const lockAngle = (x: Ctx) => (x.c.spec.escape.span * Math.PI) / x.c.spec.escape.teeth;
 
 /** Club-toothed escape wheel. At rotation 0 one locking corner sits on the entry stone. */
-function clubTeeth(x: Ctx): Ring {
+export function clubTeeth(x: Ctx): Ring {
   const { teeth: n, radius: R } = x.c.spec.escape, k = (15 / n) * DEG, out: Ring = [];
   const at = (r: number, d: number, a: number) => out.push([R * r * Math.cos(a + d * k), R * r * Math.sin(a + d * k)] as P);
   for (let i = 0; i < n; i++) {

@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, MeshPhysicalMaterial, PlaneGeometry, type Group, type Material } from 'three';
+import { CircleGeometry, Matrix4, Mesh, MeshPhysicalMaterial, PlaneGeometry, type Group, type Material } from 'three';
 import { DEG, TAU } from '../../sim/constants';
 import { circle, cut, rect, region, rotate, round, union, type P, type Region, type Ring } from '../../geo/poly';
 import { faceted, lathe } from '../../geo/solid';
@@ -11,10 +11,10 @@ export const FONT = '"Archivo Variable", Arial, sans-serif';
 /** Dial angle (clockwise from 12) to the movement frame: 12 is +x and 3 is +y. */
 export const at = (deg: number, r: number): P => [r * Math.cos(deg * DEG), r * Math.sin(deg * DEG)];
 
-/** Flat print seen from the dial side. `px` = pixels per mm. */
-export function print(w: number, h: number, px: number, dialSide: boolean, draw: (g: CanvasRenderingContext2D) => void, metal = false) {
+/** Flat print seen from the dial side. `px` = pixels per mm; `round` cuts it to a disc. */
+export function print(w: number, h: number, px: number, dialSide: boolean, draw: (g: CanvasRenderingContext2D) => void, metal = false, round = false) {
   const t = canvasTexture(Math.round(w * px), Math.round(h * px), (g) => { g.scale(px, px); g.translate(w / 2, h / 2); draw(g); });
-  const m = new Mesh(new PlaneGeometry(w, h), new MeshPhysicalMaterial({ map: t, transparent: true, roughness: metal ? 0.3 : 0.6, metalness: metal ? 0.6 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const m = new Mesh(round ? new CircleGeometry(w / 2, 90) : new PlaneGeometry(w, h), new MeshPhysicalMaterial({ map: t, transparent: true, roughness: metal ? 0.3 : 0.6, metalness: metal ? 0.6 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   if (dialSide) m.applyMatrix4(new Matrix4().set(0, 1, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1));
   m.receiveShadow = true; m.userData.print = true;
   return m;

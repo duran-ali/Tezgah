@@ -339,7 +339,7 @@ export class Movement {
     const { cal } = this;
     const minute = (this.trainTime / 3600) * TAU;
     const arbor = -this.ratchetTurns * TAU;
-    const roots: Partial<Record<Shaft, number>> = { fourth: minute * 60, arbor, cannon: minute + this.setOffset };
+    const roots: Partial<Record<Shaft, number>> = { fourth: minute * 60, centre: minute, arbor, cannon: minute + this.setOffset };
     if (cal.spec.automatic) roots.rotor = this.rotor;
     if (cal.spec.chronograph) Object.assign(roots, this.counters());
     if (cal.spec.gmt) roots.gmt = (this.gmtTime / DAY) * TAU;

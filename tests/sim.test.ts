@@ -248,3 +248,61 @@ describe('2893-2', () => {
     expect(kit('2893-2', 'hourWheel').m.caps).toMatchObject({ date: true, gmt: false }); expect(kit('2893-2', 'gmtWheel').m.caps.gmt).toBe(true);
   });
 });
+
+describe('7750 chronograph', () => {
+  const ticking = () => { const { m } = kit('7750'); windFull(m); expect(m.start()).toBe(true); run(m, 2); return m; };
+  it('needs its last spring before the pushers do anything', () => {
+    const { m } = kit('7750', 'minuteJumper'); expect(m.caps.chronograph).toBe(false); expect(m.pushStart()).toBe(false); expect(m.chrono).toBe('zero');
+    expect(kit('7750', 'clutchSpring').m.caps.chronograph).toBe(true);
+  });
+  it('starts, stops and goes on while the watch keeps running', () => {
+    const m = ticking(), t0 = m.trainTime;
+    m.pushStart(); run(m, 10); expect(m.chronoTime).toBeGreaterThan(9.8); expect(m.chronoTime).toBeLessThan(10.2); expect(m.angles().clutch).toBeGreaterThan(0.99); expect(m.angles().hammer).toBeLessThan(0.01);
+    m.pushStart(); const held = m.chronoTime; run(m, 5); expect(m.chronoTime).toBe(held); expect(m.angles().brake).toBeGreaterThan(0.99); expect(m.trainTime - t0).toBeGreaterThan(14.8);
+    m.pushStart(); run(m, 5); expect(m.chronoTime).toBeGreaterThan(held + 4.8);
+  });
+  it('blocks the reset while it runs and flies back to zero from a stop', () => {
+    const m = ticking(); m.pushStart(); run(m, 7);
+    expect(m.pushReset()).toBe(false); expect(m.chronoTime).toBeGreaterThan(6.8);
+    m.pushStart(); run(m, 0.5); expect(m.pushReset()).toBe(true); run(m, 0.5);
+    const a = m.angles(); expect(m.chronoTime).toBe(0); expect(a.hammer).toBeGreaterThan(0.99);
+    for (const k of ['chrono', 'minuteCounter', 'hourCounter'] as const) expect(Math.abs(a[k]), k).toBeLessThan(1e-9);
+  });
+  it('turns home the shorter way without a jump', () => {
+    const m = ticking(); m.pushStart(); run(m, 1); m.chronoTime = 45 + 60 * 20; m.pushStart(); const before = m.angles().chrono; m.pushReset();
+    const at = mod(m.angles().chrono - before + Math.PI, TAU) - Math.PI; expect(Math.abs(at)).toBeLessThan(1e-6);
+    let last = m.angles().chrono; expect(last).toBeCloseTo(-TAU / 4, 1);
+    for (let i = 0; i < 12; i++) { m.step(0.01); const now = m.angles().chrono; expect(now).toBeGreaterThanOrEqual(last - 1e-9); last = now; }
+    expect(last).toBeCloseTo(0);
+  });
+  it('counts 30 minutes and 12 hours to a turn, the minutes in jumps', () => {
+    const { m } = kit('7750'); const at = (s: number) => { m.chronoTime = s; return m.angles(); };
+    expect(at(1800.5).minuteCounter).toBeCloseTo(TAU); expect(at(43200).hourCounter).toBeCloseTo(TAU); expect(at(60).chrono).toBeCloseTo(TAU);
+    expect(at(30).minuteCounter).toBe(0); expect(at(58).minuteCounter).toBe(0); expect(at(61).minuteCounter).toBeCloseTo(TAU / 30); expect(at(118).minuteCounter).toBeCloseTo(TAU / 30);
+  });
+  it('holds the hour counter while the barrel goes on turning its lower wheel', () => {
+    const { m } = kit('7750'); const a = m.angles(); m.trainTime = 43200; const b = m.angles();
+    expect(b.hourCounter).toBe(a.hourCounter); expect(Math.abs(b.hourDrive - a.hourDrive)).toBeGreaterThan(1);
+    // Running, the lower wheel would carry the counter round in 12 hours, within a few per cent of slip.
+    expect(Math.abs(b.hourDrive - a.hourDrive) / TAU).toBeGreaterThan(0.9); expect(Math.abs(b.hourDrive - a.hourDrive) / TAU).toBeLessThan(1.1); expect(b.hourDrive).toBeGreaterThan(a.hourDrive);
+  });
+  it('costs the balance some amplitude', () => { const m = ticking(); run(m, 6); const free = m.amplitude; m.pushStart(); run(m, 6); expect(m.amplitude).toBeLessThan(free * 0.97); });
+});
+
+describe('7750 day and winding', () => {
+  it('changes day and date together at midnight', () => {
+    const { m } = kit('7750'); m.trainTime = 86390; expect([m.day, m.date]).toEqual([0, 1]); m.trainTime = 86401; expect([m.day, m.date]).toEqual([1, 2]);
+    m.trainTime = 86400 * 7 + 60; expect([m.day, m.date]).toEqual([0, 8]);
+  });
+  it('sets the day and the date apart from each other', () => {
+    const { m } = kit('7750'); m.turnDay(1); m.turnDate(1); expect([m.day, m.date]).toEqual([0, 1]);
+    m.setCrown('date'); for (let i = 0; i < 60; i++) m.turnDay(0.05); m.settleDate(); expect([m.day, m.date]).toEqual([3, 1]);
+    for (let i = 0; i < 40; i++) m.turnDate(0.05); m.settleDate(); expect([m.day, m.date]).toEqual([3, 3]);
+  });
+  it('turns both calendar wheels once a day', () => { const { m } = kit('7750'); m.trainTime = 86400; const a = m.angles(); expect(a.dateWheel).toBeCloseTo(TAU); expect(a.dayWheel).toBeCloseTo(TAU); });
+  it('winds in one direction of the rotor only', () => {
+    const { m } = kit('7750'); m.shaking = true; let up = 0, idle = 0;
+    for (let i = 0; i < 3000; i++) { const r = m.rotor, w = m.wind; m.step(1 / 240); const d = m.rotor - r; if (Math.abs(d) < 1e-3 || m.full) continue; if (d < 0) up += m.wind - w; else idle += m.wind - w; }
+    expect(up).toBeGreaterThan(0.01); expect(idle).toBeLessThan(up * 0.05);
+  });
+});
