@@ -7,10 +7,13 @@ import type { Stage } from './stage';
 import { Watch } from './watch';
 
 /** Part of the picture the watch may fill, as fractions of the frame from its middle: [x, y, half width, half height]. */
-const ROOM = { wide: [0.165, 0.03, 0.325, 0.42], tall: [0, 0.16, 0.47, 0.285] } as const;
-/** Where the dial faces when nobody has touched the watch: towards the visitor, up and to the side. */
+const ROOM = { wide: [0.195, 0.045, 0.295, 0.42], tall: [0, 0.16, 0.47, 0.285] } as const;
+/** Where the dial faces when the page opens: towards the visitor, up and to the side. */
 const REST = { wide: new Vector3(0.66, 0.36, 0.72), tall: new Vector3(0.44, 0.52, 0.72) };
 const NEAR = 0.32, FAR = 1.7;
+/** Left alone, the open watch turns about its long axis and leans from the dial side to the works and back. It is never seen end on, so every part stays in view. */
+const TURN = (2 * Math.PI) / 50, LEAN = (2 * Math.PI) / 70, LOWEST = -0.56, WAIT = 5, SAMPLES = 12;
+const ease = (t: number) => t * t * (3 - 2 * t);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Turns the watch so that the dial looks along `to`, with 12 o'clock as far up as that allows. */
@@ -20,18 +23,35 @@ function facing(to: Vector3) {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(up, d), d.clone().negate(), up));
 }
 
+/** The dial's direction when the watch has leaned by `lean`: 0 is the opening view, π shows the works. */
+function leaning(rest: Vector3, lean: number) {
+  const side = Math.hypot(rest.x, rest.y), top = Math.atan2(rest.z, side), a = mix(top, LOWEST, (1 - Math.cos(lean)) / 2);
+  return new Vector3((rest.x / side) * Math.cos(a), (rest.y / side) * Math.cos(a), Math.sin(a));
+}
+/** Sets a movement to the visitor's clock and calendar. The fourth hand shows Greenwich, the chronograph counts the visit. */
+export function tellTime(m: Movement) {
+  const n = new Date();
+  m.reset(); m.caps = ALL_CAPS(m.cal); m.wind = m.cal.windTurns * 0.9;
+  m.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); m.dateSet = n.getDate() - 1; m.daySet = (n.getDay() + 6) % 7;
+  m.gmtSet = Math.round(n.getTimezoneOffset() / 60); m.start(); m.pushStart();
+}
+
 /** The welcome screen: a running watch taken apart in the air. The visitor turns it, comes closer and asks about its parts. */
 export class Showcase {
   readonly watch: Watch;
   private readonly movement: Movement;
   private turn = new Quaternion();
   private touched = false;
+  /** Turning by itself: how far round and how far over, how long nobody has touched it, and how far it is back on its way. */
+  private round = 0; private lean = 0; private idle = 0; private follow = 0; private back = 3; private from = new Quaternion();
+  /** Somebody is reading about a part. */
+  asked = false;
   private spin: [number, number] = [0, 0];
   private zoom = 1; private zoomTo = 1;
   /** What the camera looks at and turns about, measured from the middle of the watch in the watch's own frame. */
   private off = new Vector3(); private offTo = new Vector3();
   private stage: Stage | null = null;
-  private fitted = ''; private open = { dist: 200, aside: [0, 0] as [number, number] }; private shut = this.open;
+  private fitted = ''; private wide = true; private open = { dist: 200, aside: [0, 0] as [number, number] }; private shut = this.open; private fits = [this.open];
 
   constructor(M: Materials, id: CalibreId) {
     const cal = calibre(id);
@@ -40,27 +60,24 @@ export class Showcase {
     this.watch.attach(); for (const p of cal.parts) this.watch.show(p.id);
     this.watch.bracelet.object.visible = true; // as built: open, curving away behind the dial
     this.movement = new Movement(cal);
-    this.reset();
+    tellTime(this.movement);
   }
-  /** Sets the hands to now. */
-  reset() {
-    const n = new Date(), m = this.movement;
-    m.reset(); m.caps = ALL_CAPS(m.cal); m.wind = m.cal.windTurns * 0.9;
-    m.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); m.dateSet = n.getDate() - 1; m.start();
-  }
-    /** Turns the watch like a ball under the finger; pixels. */
+  /** Somebody took the watch in hand: it stops turning for a while. */
+  private held() { this.touched = true; this.idle = this.follow = 0; }
+  /** Turns the watch like a ball under the finger; pixels. */
   drag(dx: number, dy: number, dt: number) {
-    this.touched = true; this.rotate(dx * 0.0075, dy * 0.0075);
+    this.held(); this.rotate(dx * 0.0075, dy * 0.0075);
     if (dt > 0) this.spin = [mix(this.spin[0], (dx * 0.0075) / dt, 0.4), mix(this.spin[1], (dy * 0.0075) / dt, 0.4)];
   }
-  hold() { this.spin = [0, 0]; }
+  hold() { this.spin = [0, 0]; this.held(); }
   private rotate(x: number, y: number) { this.turn.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), x)).premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), y)).normalize(); }
   closer(f: number) {
+    this.held();
     this.zoomTo = Math.min(FAR, Math.max(NEAR, this.zoomTo / f));
     if (this.zoomTo > 0.97) this.offTo.set(0, 0, 0); // the whole watch fits again
   }
   /** Back to the whole watch. */
-  whole() { this.zoomTo = 1; this.offTo.set(0, 0, 0); }
+  whole() { this.idle = this.follow = 0; this.zoomTo = 1; this.offTo.set(0, 0, 0); }
   get near() { return this.zoomTo < 0.8; }
 
   private get middle() { const [a, b] = this.watch.span; return ((a + b) / 2) * this.watch.openness; }
@@ -74,7 +91,7 @@ export class Showcase {
   /** Slides the picture along with the finger; pixels. */
   slide(dx: number, dy: number) {
     if (!this.stage) return;
-    this.touched = true; this.hold();
+    this.hold();
     const k = 1 / this.stage.scale(this.distance);
     this.keep(this.off.add(new Vector3(-dx * k, dy * k, 0).applyQuaternion(this.turn.clone().invert()))); this.offTo.copy(this.off);
   }
@@ -94,13 +111,30 @@ export class Showcase {
     this.off.addScaledVector(eye, t); this.offTo.copy(this.off); this.zoom = this.zoomTo = zoom;
   }
   /** Brings a spot of the watch, given in the world, to the middle. */
-  focus(world: Vector3) { this.touched = true; this.offTo.copy(this.watch.root.worldToLocal(world.clone())); this.offTo.y -= this.middle; this.keep(this.offTo); }
+  focus(world: Vector3) { this.held(); this.offTo.copy(this.watch.root.worldToLocal(world.clone())); this.offTo.y -= this.middle; this.keep(this.offTo); }
   private aside: [number, number] = [0, 0];
 
+  private pose(round: number, lean: number) { return facing(leaning(this.wide ? REST.wide : REST.tall, lean)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), round)); }
+  /** Turns slowly while nobody holds the watch, reads about a part or looks at it from close by. */
+  private wander(dt: number) {
+    const free = this.watch.expanded && !this.watch.moving && !this.asked && this.zoomTo > 0.97 && this.offTo.lengthSq() < 1e-6;
+    if (!free) { this.idle = this.follow = 0; return; }
+    if ((this.idle += dt) < (this.touched ? WAIT : 0.6)) return;
+    if (!this.follow) {
+      // Go on from the nearest point of the way.
+      this.from.copy(this.turn); let best = Infinity, at: [number, number] = [this.round, this.lean];
+      for (let i = 0; i < 72; i++) for (let j = 0; j < 24; j++) { const r = (i / 36) * Math.PI, l = (j / 12) * Math.PI, d = this.turn.angleTo(this.pose(r, l)); if (d < best - 1e-6) { best = d; at = [r, l]; } }
+      [this.round, this.lean] = at; this.back = Math.max(3, best * 4.5); // never in a hurry
+    }
+    this.follow = Math.min(1, this.follow + dt / this.back); const f = ease(this.follow);
+    this.round += TURN * f * dt; this.lean += LEAN * f * dt;
+    this.turn.copy(this.from).slerp(this.pose(this.round, this.lean), f);
+  }
+
   /** Distance and sideways shift that make the watch, open or shut, fill its part of the picture. */
-  private fit(stage: Stage, wide: boolean, open: boolean) {
+  private fit(stage: Stage, wide: boolean, open: boolean, lean = 0) {
     const [cx, cy, hx, hy] = wide ? ROOM.wide : ROOM.tall, cam = new PerspectiveCamera(stage.camera.fov, stage.camera.aspect, 1, 4000), pts: Vector3[] = [];
-    const [a, b] = open ? this.watch.span : [-6, 6], mid = (a + b) / 2, q = facing(wide ? REST.wide : REST.tall);
+    const [a, b] = open ? this.watch.span : [-6, 6], mid = (a + b) / 2, q = facing(leaning(wide ? REST.wide : REST.tall, lean));
     for (const z of [a, b]) for (let i = 0; i < 16; i++) { const t = (i / 16) * 2 * Math.PI, r = open ? 21 : 24; pts.push(new Vector3(r * Math.cos(t), z - mid, r * Math.sin(t)).applyQuaternion(q)); }
     const box = (d: number) => {
       cam.position.set(0, 0, d); cam.updateMatrixWorld(); const p = pts.map((v) => v.clone().project(cam)), x = p.map((v) => v.x / 2), y = p.map((v) => v.y / 2);
@@ -112,12 +146,26 @@ export class Showcase {
     return { dist: hi, aside: [cx - (e.l + e.r) / 2, cy - (e.b + e.t) / 2] as [number, number] };
   }
 
+  /** The fit for the present lean, between the prepared ones. */
+  private fitting() {
+    const l = Math.acos(Math.cos(this.lean)) / Math.PI * SAMPLES, i = Math.min(SAMPLES - 1, Math.floor(l)), a = this.fits[i]!, b = this.fits[i + 1]!, t = l - i;
+    return { dist: mix(a.dist, b.dist, t), aside: [mix(a.aside[0], b.aside[0], t), mix(a.aside[1], b.aside[1], t)] as [number, number] };
+  }
+  /** One moment of the slow turn, for still pictures. */
+  at(round: number, lean: number) { this.round = round; this.lean = lean; this.turn = this.pose(round, lean); this.open = this.fitting(); }
   step(dt: number, stage: Stage, wide: boolean) {
     this.stage = stage;
     const m = this.movement, { watch } = this;
     m.wind = m.cal.windTurns * 0.9; m.step(dt); watch.update(dt, m);
     const size = `${wide}:${stage.camera.aspect.toFixed(3)}:${watch.span}`;
-    if (size !== this.fitted) { this.fitted = size; this.open = this.fit(stage, wide, true); this.shut = this.fit(stage, wide, false); if (!this.touched) this.turn = facing(wide ? REST.wide : REST.tall); }
+    if (size !== this.fitted) {
+      this.fitted = size; this.wide = wide; this.shut = this.fit(stage, wide, false);
+      this.fits = Array.from({ length: SAMPLES + 1 }, (_, i) => this.fit(stage, wide, true, (i / SAMPLES) * Math.PI)); this.open = this.fitting();
+      if (!this.touched) this.turn = this.pose(this.round, this.lean);
+    }
+    this.wander(dt);
+    // The column is longest when seen from the side, so the camera moves with the lean.
+    { const to = this.fitting(), f = 1 - Math.exp(-dt / 0.5); this.open = { dist: mix(this.open.dist, to.dist, f), aside: [mix(this.open.aside[0], to.aside[0], f), mix(this.open.aside[1], to.aside[1], f)] }; }
     if (dt > 0 && Math.hypot(...this.spin) > 1e-3) { this.rotate(this.spin[0] * dt, this.spin[1] * dt); const f = Math.exp(-dt * 5); this.spin = [this.spin[0] * f, this.spin[1] * f]; }
     const late = dt > 0 ? Math.exp(-dt / 0.14) : 0; this.zoom = mix(this.zoomTo, this.zoom, late); this.off.lerp(this.offTo, 1 - late);
     const k = watch.openness, { open, shut } = this;

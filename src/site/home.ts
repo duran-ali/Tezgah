@@ -37,7 +37,8 @@ export class Home {
   /** Pictures left behind while the one live canvas is on the other screen. */
   readonly stills = { welcome: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
   readonly welcome = el('section.welcome', { 'aria-label': 'Karşılama' });
-  private readonly hint = el('p.hint.on', {}, 'Bir parçaya dokun, adını ve görevini öğren. Sürükleyince saat döner.');
+  private readonly hint = el('p.hint.on');
+  private readonly told = el('p.sr');
   private readonly slide = el('button.quiet.slide', { type: 'button', 'aria-pressed': 'false', onclick: () => this.host.slideHero() }, 'Kaydır');
   private readonly expand = el('button.quiet', { type: 'button', onclick: () => this.host.expandHero() }, 'Genişlet');
   readonly poster = el('section.poster', { id: 'sec', 'aria-label': 'Seçili mekanizma' });
@@ -60,7 +61,7 @@ export class Home {
       el('nav', { 'aria-label': 'Sayfa' }, at('mekanizmalar', 'Mekanizmalar'), at('ustalar', 'Puanlar'), at('yorumlar', 'Yorumlar')), this.who);
     this.welcome.append(this.stills.welcome, el('div.shade'), el('div.front', {}, head,
       el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
-        el('p.sr', {}, 'Arka planda bir 6497-1, havada parçalarına ayrılmış halde çalışıyor.'),
+        this.told,
         el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.expand,
           el('div.zoom', { role: 'group', 'aria-label': 'Görünüm' }, this.slide, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
@@ -110,6 +111,11 @@ export class Home {
     this.signedAs = as;
   }
   get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
+  /** Which watch the welcome screen shows this time. */
+  shows(id: CalibreId) {
+    this.hint.replaceChildren(el('b', {}, `Bu bir ${id}.`), ' Bir parçaya dokun, adını ve görevini öğren.');
+    this.told.textContent = `Arka planda bir ${id}, havada parçalarına ayrılmış halde çalışıyor.`;
+  }
   expanded(on: boolean) { this.expand.textContent = on ? 'Topla' : 'Genişlet'; }
   sliding(on: boolean) { this.slide.setAttribute('aria-pressed', String(on)); }
   /** Once a part has been asked about, the hint has done its work. */

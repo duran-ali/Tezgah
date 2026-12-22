@@ -1,7 +1,7 @@
 import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
 import { Sound } from '../audio';
 import type { Hit } from '../render/explode';
-import { Showcase } from '../render/showcase';
+import { Showcase, tellTime } from '../render/showcase';
 import { Bubble, type Words } from './bubble';
 import { glide } from './glide';
 import { upright } from './screen';
@@ -38,8 +38,12 @@ const CROWN: Record<CrownPosition, string> = { wind: 'Tepe içeride', date: 'Tar
 const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 /** Monday is 0, as on the day disc. */
 const weekday = (d: Date) => (d.getDay() + 6) % 7;
-/** Movements that can be taken apart in the air, and the one on the welcome screen. */
-const EXPANDS: readonly CalibreId[] = ['6497-1'], WELCOME: CalibreId = '6497-1';
+/** Another watch on the welcome screen than last time. */
+const WELCOMED = 'saat-atolyesi:karsilama';
+function surprise(): CalibreId {
+  const last = store.get(WELCOMED), rest = CALIBRE_IDS.filter((c) => c !== last), id = rest[Math.floor(Math.random() * rest.length)]!;
+  store.set(WELCOMED, id); return id;
+}
 const BODY: Record<'case' | 'bracelet', Words> = {
   case: { name: 'Kasa', en: 'Case', text: 'Mekanizmayı tutar ve korur. Bezel önden, cam kapak arkadan bunun üzerine oturur.' },
   bracelet: { name: 'Bilezik', en: 'Bracelet', text: 'Baklaları birbirine göre döner, bu yüzden bileğin çevresine sarılır.' },
@@ -132,7 +136,7 @@ export class App implements Host {
     const last = store.get(LAST) as CalibreId;
     await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k * 0.8})`; });
     await pause();
-    this.showcase = new Showcase(this.M, WELCOME); this.showcase.watch.root.visible = false; this.stage.scene.add(this.showcase.watch.root);
+    this.showcase = new Showcase(this.M, surprise()); this.home.shows(this.showcase.watch.cal.id); this.showcase.watch.root.visible = false; this.stage.scene.add(this.showcase.watch.root);
     this.bubble = new Bubble(this.stageBox, () => this.ask(null)); this.gestures();
     this.expandWelcome(true, !this.moves);
     bar.style.transform = 'scaleX(1)'; await pause();
@@ -273,10 +277,7 @@ export class App implements Host {
     this.watch.clear(); for (const p of this.cal.parts) this.watch.show(p.id);
     this.slideMode(false); this.leaveApart();
     // The poster watch runs and shows the visitor's own time and date.
-    const n = new Date(), d = this.demo;
-    d.reset(); d.caps = ALL_CAPS(this.cal); d.wind = this.cal.windTurns * 0.9;
-    d.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); d.dateSet = n.getDate() - 1; d.daySet = weekday(n);
-    d.gmtSet = Math.round(n.getTimezoneOffset() / 60); d.start(); d.pushStart(); // the fourth hand shows Greenwich, the chronograph counts the visit
+    tellTime(this.demo);
     this.watch.turnTo('dial'); this.home.reset(); this.home.refresh();
     this.setScene('poster'); this.stage.poster = true; this.stage.controls.enabled = false;
     this.watch.wear('poster'); this.worn = false;
@@ -382,7 +383,7 @@ export class App implements Host {
   private ask(hit: Hit | null) {
     if (!this.bubble || (!hit && !this.bubble.id)) return;
     const w = this.scene === 'welcome' && this.inMenu ? this.showcase.watch : this.watch;
-    this.showcase.watch.mark(null); this.watch.mark(null); this.stale = true;
+    this.showcase.watch.mark(null); this.watch.mark(null); this.stale = true; this.showcase.asked = !!hit;
     if (!hit) { this.bubble.hide(); return; }
     const { id } = hit, p = id === 'case' || id === 'bracelet' ? null : w.cal.info(id);
     w.mark(hit.object); this.home.hinted();
@@ -440,7 +441,7 @@ export class App implements Host {
 
   // ---------- steps ----------
   private rebuildTray() {
-    this.b.expand.hidden = !EXPANDS.includes(this.cal.id) || !this.assembly.installed.size;
+    this.b.expand.hidden = !this.assembly.installed.size;
     this.partsBox.replaceChildren();
     let group = '', grid: HTMLElement | null = null;
     for (const p of this.cal.parts) {

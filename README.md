@@ -11,7 +11,7 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA 2893-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 62 | İkinci saat dilimi (GMT) |
 | ETA 7750 | Otomatik | 30 mm | 28.800 | 48 sa | 79 | Kronograf, gün ve tarih |
 
-Ana sayfa çelik bilezikli bir 6497-1 ile açılır. Saat açılıp parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir ve çarklar dönmeye devam eder. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. Yaklaşınca “Kaydır” ile görüntüyü taşıyabilirsin, telefonda iki parmak da aynı işi görür. “Topla” saati yeniden birleştirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır, şimdilik yalnızca 6497-1'de var.
+Ana sayfa her girişte altı saatten başka biriyle açılır. Saat parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir, çarklar çalışmaya ve saat yavaşça dönmeye devam eder. Dokununca dönüş durur, bırakınca birkaç saniye sonra sürer. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. Yaklaşınca “Kaydır” ile görüntüyü taşıyabilirsin, telefonda iki parmak da aynı işi görür. “Topla” saati yeniden birleştirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır.
 
 2893-2'de tepenin orta kademesi bir yöne çevrilince tarihi, öbür yöne çevrilince 24 saat ibresini ilerletir. 7750'de kronografı başlatır, durdurur ve sıfırlarsın, kamın, çekicin ve salınan pinyonun hareketini arka camdan izlersin.
 
@@ -23,7 +23,7 @@ Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye gir
 
 Basitleştirilenler:
 
-- Genişletilmiş görünümde parçaların aralıkları gerçek değildir, yalnızca birbirini kapatmasınlar diye açılmıştır. Çarklar orada birbirine değmeden döner.
+- Genişletilmiş görünümde parçaların aralıkları gerçek değildir, yalnızca birbirini kapatmasınlar diye açılmıştır. Çok parçalı saatlerde aralıklar biraz daha dardır. Çarklar orada birbirine değmeden döner.
 - Kasa, kadran ve bilezik bizim çizimimizdir, bir markanın modelini göstermez.
 - Bütün mekanizmalar ekranda aynı boyda görünür. Gerçek çaplar yukarıdaki tablodadır.
 - Köprü biçimleri ve parça yükseklikleri yaklaşıktır. 7001'in katmanları görülebilsin diye gerçeğinden kalındır.

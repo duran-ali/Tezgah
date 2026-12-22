@@ -1,6 +1,6 @@
 import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SCREW_LIFT, progress, reachOf, spread, stack, type Face } from '../src/render/explode';
+import { LONGEST, SCREW_LIFT, progress, reachOf, spread, stack, type Face } from '../src/render/explode';
 import type { PartModel } from '../src/render/parts/common';
 import type { Calibre, PartId, Side } from '../src/sim/calibre';
 import { like } from '../src/sim/calibres/texts';
@@ -54,4 +54,11 @@ it('goes all the way and only forwards', () => {
 });
 it('drops a borrowed short text when the long one is replaced', () => {
   expect(like('plate').brief).toBeTruthy(); expect(like('plate', { why: 'Başka.' }).brief).toBeUndefined(); expect(like('plate', { why: 'Başka.', brief: 'Kısa.' }).brief).toBe('Kısa.');
+});
+it('closes up a tall movement, but never lets its parts touch', () => {
+  // Forty wide plates would need far more room than one screen has.
+  const ids = Array.from({ length: 40 }, (_, i) => `p${i}` as PartId), high = { parts: ids.map((id) => ({ id, side: 'back' })) } as unknown as Calibre;
+  const slabs = new Map(ids.map((id, i) => [id, model(id, [0, 0, 9, i, i + 0.5])])), z = spread(high, slabs, new Set(ids), 'back');
+  expect(reachOf(z)).toBeLessThan(40 * (2.6 + 0.16 * 18)); expect(reachOf(z)).toBeGreaterThan(LONGEST / 2);
+  for (let i = 1; i < 40; i++) expect(i + z.get(ids[i]!)!.z - (i - 0.5 + z.get(ids[i - 1]!)!.z)).toBeGreaterThan(1.4);
 });

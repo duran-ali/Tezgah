@@ -8,7 +8,7 @@ export type Face = 'back' | 'dial';
 export interface Place { z: number; y: number }
 
 /** Free space between two parts that would touch; large ones need more, or they hide each other. */
-const gap = (a: Box3, b: Box3) => 2.6 + 0.16 * Math.min(width(a), width(b));
+const gap = (a: Box3, b: Box3, tight: number) => (2.6 + 0.16 * Math.min(width(a), width(b))) * tight;
 const width = (b: Box3) => Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
 /** How far screws stand off their part. */
 export const SCREW_LIFT = 4;
@@ -40,22 +40,30 @@ export function stack(cal: Calibre, face: Face): PartId[] {
   return face === 'dial' ? [...back.reverse(), ...dial] : [...dial.reverse(), ...back];
 }
 
+/** A movement with many layers closes up a little, so that its parts do not get too small on the screen. */
+export const LONGEST = 172;
+const TIGHTEST = 0.55;
 /** Moves every part just far enough out to clear the ones it was mounted on. Parts that stand side by side stay on one level. */
 export function spread(cal: Calibre, parts: ReadonlyMap<PartId, PartModel>, shown: ReadonlySet<PartId>, face: Face): Map<PartId, Place> {
+  const all = new Map([...shown].map((id) => [id, boxes(parts.get(id)!)]));
+  let tight = 1, places = arrange(cal, all, face, tight);
+  for (let i = 0; i < 6 && tight > TIGHTEST && reachOf(places) > LONGEST; i++) places = arrange(cal, all, face, (tight = Math.max(TIGHTEST, (tight * LONGEST) / reachOf(places) - 0.01)));
+  return places;
+}
+function arrange(cal: Calibre, all: ReadonlyMap<PartId, Box3[]>, face: Face, tight: number): Map<PartId, Place> {
   const s = face === 'dial' ? -1 : 1, places = new Map<PartId, Place>(), done: { b: Box3; by: number }[] = [];
   const low = (b: Box3) => (s > 0 ? b.min.z : -b.max.z), high = (b: Box3) => (s > 0 ? b.max.z : -b.min.z);
   // The cover on the far side of the case stays with it.
   const cover: PartId = face === 'dial' ? 'caseBack' : 'crystal';
   for (const id of stack(cal, face)) {
-    if (!shown.has(id)) continue;
+    const own = all.get(id); if (!own) continue;
     if (id === cover) { places.set(id, { z: 0, y: 0 }); continue; }
-    const own = boxes(parts.get(id)!);
     let by = 0;
-    for (const b of own) { by = Math.max(by, RIM + 4 - low(b)); for (const d of done) if (meet(b, d.b)) by = Math.max(by, d.by + high(d.b) - low(b) + gap(b, d.b)); }
+    for (const b of own) { by = Math.max(by, RIM + 4 - low(b)); for (const d of done) if (meet(b, d.b)) by = Math.max(by, d.by + high(d.b) - low(b) + gap(b, d.b, tight)); }
     for (const b of own) done.push({ b, by });
     places.set(id, { z: s * by, y: 0 });
   }
-  if (shown.has('stem')) places.set('stem', { z: 0, y: 17 });
+  if (all.has('stem')) places.set('stem', { z: 0, y: 17 });
   return places;
 }
 

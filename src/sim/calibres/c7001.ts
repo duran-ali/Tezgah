@@ -39,7 +39,7 @@ export const c7001: CalibreSpec = {
   milestones: milestones('6', '12°'),
   // Order of ETA CT 7001.
   parts: [
-    like('plate', { why: 'Bütün mekanizma 2,5 mm kalınlığa sığar, platinin en ince yeri bir kâğıt kadar kalır. Burada katmanları görebilmen için yükseklikler biraz açıldı.' }),
+    like('plate', { why: 'Bütün mekanizma 2,5 mm kalınlığa sığar, platinin en ince yeri bir kâğıt kadar kalır. Burada katmanları görebilmen için yükseklikler biraz açıldı.', brief: 'Bütün mekanizma 2,5 mm kalınlığa sığar. Platinin en ince yeri bir kâğıt kadar kalır.' }),
     like('windingPinion', { ref: '3' }),
     like('slidingPinion', { ref: '2' }),
     like('settingLever', { ref: '5', requires: ['plate'] }),

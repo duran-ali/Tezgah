@@ -37,12 +37,12 @@ Object.assign(window, {
     },
     Vector3,
     /** The welcome screen, open by `k`. `drag` turns the watch, pixels. */
-    showcase(o: { k?: number; wide?: boolean; drag?: [number, number]; zoom?: number }) {
+    showcase(o: { k?: number; wide?: boolean; drag?: [number, number]; zoom?: number; at?: [number, number] }) {
       bench.visible = watch.root.visible = false;
       if (!show) { show = new Showcase(M, cal.id); stage.scene.add(show.watch.root); show.watch.expand(true, true); }
       stage.floating = true; stage.ambientOcclusion = true;
       if (o.drag) show.drag(...o.drag, 0); if (o.zoom) show.closer(o.zoom);
-      show.watch.at(o.k ?? 1); show.step(1 / 60, stage, o.wide ?? true); show.step(0, stage, o.wide ?? true); stage.render(0);
+      show.watch.at(o.k ?? 1); show.step(1 / 60, stage, o.wide ?? true); if (o.at) show.at(...o.at); show.step(0, stage, o.wide ?? true); stage.render(0);
     },
   },
 });
