@@ -66,6 +66,10 @@ describe('comments', () => {
     b.update(doc(db, 'users', 'a'), { last: { id: 'p', at: now(), n: 2, since: await kept() } }); b.set(doc(db, 'comments', 'p'), c); b.set(doc(db, 'comments', 'q'), c); await no(b.commit());
     await no(updateDoc(doc(db, 'users', 'a'), { last: { id: 'yok', at: now(), n: 2, since: await kept() } }));
   });
+  it('cannot be hurried by leaving and joining again', async () => {
+    const leave = () => { const db = as('a'), b = writeBatch(db); b.delete(doc(db, 'users', 'a')); b.delete(doc(db, 'names', 'ada')); return b.commit(); };
+    await yes(say('a')); await no(leave()); await force((db) => updateDoc(doc(db, 'users', 'a'), { last: { id: 'x', at: ago(25), n: 1, since: ago(25) } })); await yes(leave());
+  });
   it('are removed by their writer or an admin, never changed', async () => {
     await say('a', {}, {}, 'k'); await no(updateDoc(doc(as('a'), 'comments', 'k'), { body: 'baska' })); await no(deleteDoc(doc(as('b'), 'comments', 'k'))); await no(deleteDoc(doc(guest(), 'comments', 'k'))); await yes(deleteDoc(doc(as('a'), 'comments', 'k')));
     await force(async (db) => { await setDoc(doc(db, 'comments', 'z'), { user: 'a' }); await setDoc(doc(db, 'admins', 'boss'), {}); }); await yes(deleteDoc(doc(as('boss'), 'comments', 'z')));

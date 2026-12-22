@@ -4,7 +4,7 @@ import type { Angles, Movement } from '../../sim/movement';
 import type { AxisName, Calibre, GearName, PartId } from '../../sim/calibre';
 import type { Vec2 } from '../../sim/constants';
 import { circle, cut, disc, move, rect, region, type P, type Region, type Ring } from '../../geo/poly';
-import { extrude, lathe, turned, type ExtrudeOptions } from '../../geo/solid';
+import { extrude, pack, lathe, turned, type ExtrudeOptions } from '../../geo/solid';
 import { slots, type Materials } from '../materials';
 import { layoutOf, type Heights, type Layout } from '../layout';
 
@@ -58,7 +58,7 @@ export class Part implements PartModel {
   }
   /** Adds a mesh; `to` defaults to the part itself. */
   mesh(g: BufferGeometry, m: Material | Material[], to: Group = this.object) {
-    const mesh = new Mesh(g, m);
+    const mesh = new Mesh(g, pack(g, m));
     mesh.castShadow = mesh.receiveShadow = true;
     to.add(mesh);
     return mesh;

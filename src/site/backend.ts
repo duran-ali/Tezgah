@@ -11,6 +11,8 @@ export interface Member extends Master { id: string; joined: Date; blocked: bool
 /** Everything the site asks a server for. Methods throw a `Problem` whose message can be shown as it is. */
 export interface Backend {
   readonly mode: 'live' | 'demo' | 'off';
+  /** Off because the server part could not be loaded, not because there is none. */
+  readonly broken?: boolean;
   /** Calls back now and on every change of the signed-in person. */
   watch(cb: (me: Me | null) => void): void;
   signUp(username: string, email: string, password: string): Promise<void>;
@@ -61,12 +63,14 @@ export function explain(e: unknown): Problem {
 
 export async function connect(): Promise<Backend> {
   if (DEMO) return demo();
-  return API_KEY && PROJECT ? (await import('./live')).live() : off();
+  if (!API_KEY || !PROJECT) return off();
+  // The workshop needs no server, so it opens even when this part cannot be loaded.
+  try { return (await import('./live')).live(); } catch (e) { console.error(e); return off(true); }
 }
 
-function off(): Backend {
-  const no = () => Promise.reject(new Problem('Üyelik henüz açılmadı.'));
-  return { mode: 'off', watch: (cb) => cb(null), signUp: no, signIn: no, signOut: no, sendReset: no, deleteAccount: no, finish: no, masters: no, comments: no, addComment: no, removeComment: no, visit: no, stats: no, members: no, block: no };
+function off(broken = false): Backend {
+  const no = () => Promise.reject(new Problem(broken ? 'Sunucuya ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.' : 'Üyelik henüz açılmadı.'));
+  return { mode: 'off', broken, watch: (cb) => cb(null), signUp: no, signIn: no, signOut: no, sendReset: no, deleteAccount: no, finish: no, masters: no, comments: no, addComment: no, removeComment: no, visit: no, stats: no, members: no, block: no };
 }
 
 /** The same behaviour, kept in this browser. No password is stored: any password signs in. Everyone may see the admin page, which shows sample numbers. */

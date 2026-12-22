@@ -1,5 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|welcome|poster|phone|admin> [url] [screenshot dir] [calibre]
- * welcome: the watch taken apart, its bubbles, and scrolling. poster: the chosen movement taken apart. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`). admin: the admin page.
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|welcome|poster|phone|admin|guard> [url] [screenshot dir] [calibre]
+ * welcome: the watch taken apart, its bubbles, and scrolling. poster: the chosen movement taken apart. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`). admin: the admin page. guard: things that went wrong once.
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -29,7 +29,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     W.root.updateMatrixWorld(true); s.camera.updateMatrixWorld();
     // Try the corners and middles of every mesh, then ask the watch itself what lies there.
     const V = W.root.position.constructor, P = [];
-    part.traverse((o) => { const g = o.geometry?.getAttribute?.('position'); if (g) for (let i = 0; i < g.count; i += Math.max(1, Math.floor(g.count / 40))) P.push(new V().fromBufferAttribute(g, i).applyMatrix4(o.matrixWorld).project(s.camera)); });
+    part.traverse((o) => { const g = o.geometry?.getAttribute?.('position'); if (g) for (let i = 0; i < g.count; i += Math.max(1, Math.floor(g.count / 160))) P.push(new V().fromBufferAttribute(g, i).applyMatrix4(o.matrixWorld).project(s.camera)); });
     for (const v of P) for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
       const at = { x: v.x + (2 * dx) / c.width, y: v.y + (2 * dy) / c.height }, x = c.left + ((at.x + 1) / 2) * c.width, y = c.top + ((1 - at.y) / 2) * c.height;
       if (x < 4 || y < 4 || x > innerWidth - 4 || y > innerHeight - 4 || document.elementFromPoint(x, y) !== s.renderer.domElement) continue;
@@ -133,6 +133,34 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     assert.deepEqual(errors, []); console.log('E2E welcome OK'); await b.close(); return;
   }
   // The chosen movement on the poster, taken apart.
+  if (part === 'guard') {
+    // Things that went wrong once.
+    const all = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id)), other = cal === '7001' ? '2824-2' : '7001', key = (c) => (c === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${c}`), button = (name) => p.getByRole('button', { name, exact: true });
+    await p.evaluate(([a, b, c]) => { localStorage.setItem(a, c); localStorage.setItem(b, JSON.stringify({ v: 1, parts: ['plate'] })); }, [key(cal), key(other), JSON.stringify({ v: 1, parts: all.slice(0, 3) })]); await p.reload(); await p.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
+    // Starting over while the next watch is being built must not touch its saved parts.
+    const kept = await p.evaluate(async ([c, k]) => { const a = window.saat, going = a.pick(c); a.enter(true); a.expandPoster(); await going; return [localStorage.getItem(k), a.debug.assembly.installed.size, document.documentElement.classList.contains('home')]; }, [other, key(other)]);
+    assert.deepEqual([JSON.parse(kept[0]).parts, kept[1], kept[2]], [['plate'], 1, true]);
+    // The bubble goes with the watch it belongs to.
+    await p.evaluate(() => { const a = window.saat; a.expandPoster(); a.debug.watch.expand(true, true); const o = a.debug.watch.parts.get('plate').object; a.ask({ id: 'plate', object: o, at: o.position.clone() }); }); await p.locator('.bubble').waitFor(); await p.evaluate((c) => window.saat.pick(c), cal); await p.locator('.bubble').waitFor({ state: 'hidden' });
+    // Nothing moves on the bench: nothing is drawn. A touch wakes it up. Time in the background does not count as slowness.
+    await p.evaluate(() => { const s = window.saat.debug.stage, r = s.composer.render; window.drawn = 0; s.composer.render = () => { window.drawn++; }; window.back = () => { s.composer.render = r; }; window.saat.enter(false); }); await p.waitForTimeout(4000);
+    await p.evaluate(() => { window.drawn = 0; }); await p.waitForTimeout(800); assert.equal(await p.evaluate(() => window.drawn), 0); await p.keyboard.press('Shift'); await p.waitForTimeout(400); assert.ok(await p.evaluate(() => window.drawn > 0));
+    assert.deepEqual(await p.evaluate(() => { const s = window.saat.debug.stage; s.slow = 0; s.ambientOcclusion = true; s.render(3600); s.render(3600); return [s.ao.enabled, s.slow]; }), [true, 0]);
+    // Every tray picture is there.
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('.card canvas')].filter((c) => !c.getContext('2d').getImageData(0, 0, 184, 184).data.some((v) => v)).length), 0);
+    // By keyboard alone, part after part.
+    await button('Benim için yerleştir').focus(); for (const n of [4, 5]) { await p.keyboard.press('Enter'); await p.waitForFunction((n) => window.saat.debug.assembly.installed.size === n && !window.saat.debug.watch.busy, n, { timeout: 30000 }); await p.waitForFunction(() => document.activeElement?.closest('.guide')); }
+    // A second finger in the tray does not take over the part in hand.
+    assert.deepEqual(await p.evaluate(() => { const [a, b] = document.querySelectorAll('.card'), at = (c, type, id, x, y) => { c.setPointerCapture = () => {}; c.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, button: 0, bubbles: true })); };
+      at(a, 'pointerdown', 1, 10, 10); at(a, 'pointermove', 1, 400, 300); at(b, 'pointerdown', 2, 10, 90); at(b, 'pointerup', 2, 10, 90); const held = document.querySelectorAll('.card.held').length; at(a, 'pointerup', 1, 10, 500); return [held, document.querySelectorAll('.card.held').length, document.body.style.cursor]; }), [1, 0, '']);
+    // Winding stops with the key, even when the spring was full before.
+    await p.evaluate(([k, all]) => localStorage.setItem(k, JSON.stringify({ v: 1, parts: all })), [key(cal), all]); await p.reload(); await p.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await p.evaluate(() => { const a = window.saat; a.debug.stage.composer.render = () => {}; a.enter(false); a.debug.movement.wind = a.debug.movement.cal.windTurns - 0.05; });
+    await button('Kur (basılı tut)').focus(); await p.keyboard.down('Space'); await p.waitForFunction(() => window.saat.debug.movement.full); await p.waitForTimeout(300); await p.keyboard.up('Space'); assert.equal(await p.evaluate(() => window.saat.debug.movement.winding), false);
+    // Without motion a new window size must not leave an empty welcome screen.
+    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await q.waitForTimeout(500);
+      await q.evaluate(() => { const s = window.saat.debug.stage, r = s.composer.render.bind(s.composer), z = s.resize.bind(s); window.last = ''; s.composer.render = (d) => { window.last = 'drawn'; r(d); }; s.resize = () => { window.last = 'wiped'; z(); }; }); await q.setViewportSize({ width: 500, height: 640 }); await q.waitForFunction(() => window.last === 'drawn'); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => window.last), 'drawn'); await q.close(); }
+    assert.deepEqual(errors, []); console.log(`E2E ${cal} guard OK`); await b.close(); return;
+  }
   if (part === 'poster') {
     for (const [width, height, touch] of [[1280, 800, false], [390, 780, true]]) {
       const c = await b.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), q = await c.newPage(); q.setDefaultTimeout(30000); q.on('pageerror', (e) => errors.push(e.message));
@@ -180,7 +208,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
       await btn('Topla').click(); await shop(() => { const w = window.saat.debug.watch; return w.side === 'dial' && w.openness === 0 && !w.moving && !w.turning; }); await still();
       const last = await cam(); first.forEach((v, i) => assert.ok(Math.abs(v - last[i]) < 0.1, `not the first picture: ${last} instead of ${first}`)); assert.equal(await box.locator('.look').isVisible(), false);
       // Another dial colour: the dial and the hands change, the choice is marked and stays after a reload.
-      const tone = (name) => box.getByRole('button', { name: `${name} kadran` }), face = () => D(() => { let c; window.saat.debug.watch.parts.get('dial').object.traverse((o) => { for (const m of [o.material].flat()) if (m?.clearcoat > 0 || m?.anisotropyMap) c ??= m.color.getHexString(); }); return c; });
+      const tone = (name) => box.getByRole('button', { name: `${name} kadran` }), face = () => D(() => { const c = new Set(); window.saat.debug.watch.parts.get('dial').object.traverse((o) => { for (const m of [o.material].flat()) if (m?.clearcoat > 0 || m?.anisotropyMap) c.add(m.color.getHexString()); }); return [...c].sort().join(); });
       const seen = new Set(); for (const name of ['Mavi', 'Yeşil', 'Siyah', 'Bordo', 'Somon', 'Gümüş', 'Beyaz', 'Bordo']) { await tone(name).click(); assert.equal(await tone(name).getAttribute('aria-pressed'), 'true'); assert.equal(await box.locator('.tones [aria-pressed="true"]').count(), 1); seen.add(await face()); }
       assert.ok(seen.size >= 6, `colours: ${[...seen]}`);
       assert.deepEqual(await D(() => { const w = window.saat.debug.watch; return [w.parts.size === w.cal.parts.length, ['dial', 'hourHand', 'minuteHand', 'secondHand'].every((id) => w.parts.get(id).object.visible && w.parts.get(id).object.parent === w.frame), w.frame.children.filter((o) => o.name === 'dial').length]; }), [true, true, 1]);

@@ -5,21 +5,33 @@ import { clean, type P, type Region, type Ring } from './poly';
 /** Material slots of an extruded solid. */
 export const FACE = { top: 0, bottom: 1, bevel: 2, wall: 3 } as const;
 
+/** Collects corners and triangles per material slot. Corners are shared between triangles where position, normal and texture agree. */
 class Builder {
-  pos: number[][] = [[], [], [], []];
-  nor: number[][] = [[], [], [], []];
-  uv: number[][] = [[], [], [], []];
+  private readonly pos: number[][] = [[], [], [], []];
+  private readonly nor: number[][] = [[], [], [], []];
+  private readonly uv: number[][] = [[], [], [], []];
+  private readonly tri: number[][] = [[], [], [], []];
+  /** Adds a corner and returns its number within the slot. */
   v(g: number, p: number[], n: number[], u: number, w: number) {
+    const at = this.pos[g]!.length / 3;
     this.pos[g]!.push(p[0]!, p[1]!, p[2]!); this.nor[g]!.push(n[0]!, n[1]!, n[2]!); this.uv[g]!.push(u, w);
+    return at;
   }
-  quad(g: number, a: V, b: V, c: V, d: V) { for (const q of [a, b, c, a, c, d]) this.v(g, q.p, q.n, q.u, q.w); }
+  add(g: number, c: V) { return this.v(g, c.p, c.n, c.u, c.w); }
+  face(g: number, a: number, b: number, c: number) { this.tri[g]!.push(a, b, c); }
+  quad(g: number, a: number, b: number, c: number, d: number) { this.tri[g]!.push(a, b, c, a, c, d); }
   build() {
-    const geo = new BufferGeometry();
-    geo.setAttribute('position', new BufferAttribute(new Float32Array(this.pos.flat()), 3));
-    geo.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor.flat()), 3));
-    geo.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv.flat()), 2));
-    let start = 0;
-    this.pos.forEach((p, i) => { const n = p.length / 3; if (n) geo.addGroup(start, n, i); start += n; });
+    const geo = new BufferGeometry(), n = this.pos.reduce((t, p) => t + p.length / 3, 0), m = this.tri.reduce((t, i) => t + i.length, 0);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), index = n > 65535 ? new Uint32Array(m) : new Uint16Array(m);
+    let v = 0, start = 0;
+    for (let g = 0; g < 4; g++) {
+      const t = this.tri[g]!; if (!t.length) continue;
+      pos.set(this.pos[g]!, v * 3); nor.set(this.nor[g]!, v * 3); uv.set(this.uv[g]!, v * 2);
+      for (let i = 0; i < t.length; i++) index[start + i] = t[i]! + v;
+      geo.addGroup(start, t.length, g); start += t.length; v += this.pos[g]!.length / 3;
+    }
+    geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('normal', new BufferAttribute(nor, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2));
+    geo.setIndex(new BufferAttribute(index, 1));
     return geo;
   }
 }
@@ -56,12 +68,18 @@ export function extrude(reg: Region, z0: number, z1: number, { top = 0.05, botto
       const pts = info.map((k) => k.ring.map((p, i) => [p[0] - k.mitre[i]![0] * d, p[1] - k.mitre[i]![1] * d] as P));
       const tris = triangulate(pts);
       const flat = pts.flat();
-      const n = [0, 0, up ? 1 : -1];
-      for (const t of tris) for (const i of up ? t : [t[0]!, t[2]!, t[1]!]) { const p = flat[i!]!; b.v(up ? FACE.top : FACE.bottom, [p[0], p[1], z], n, p[0], p[1]); }
+      const n = [0, 0, up ? 1 : -1], g = up ? FACE.top : FACE.bottom, at = flat.map((p) => b.v(g, [p[0], p[1], z], n, p[0], p[1]));
+      for (const t of tris) if (up) b.face(g, at[t[0]!]!, at[t[1]!]!, at[t[2]!]!); else b.face(g, at[t[0]!]!, at[t[2]!]!, at[t[1]!]!);
     }
     for (const k of info) {
       const N = k.ring.length;
       let len = 0;
+      // A strip goes on with the last two corners of the piece before it unless there is a crease between them.
+      const last: (readonly [number, number] | null)[] = [null, null, null];
+      const strip = (row: number, g: number, a: V, c: V, d: V, e: V) => {
+        const [l, h] = last[row] ?? [b.add(g, a), b.add(g, e)] as const, m = b.add(g, c), o = b.add(g, d);
+        b.quad(g, l, m, o, h); last[row] = [m, o];
+      };
       for (let i = 0; i < N; i++) {
         const j = (i + 1) % N, p = k.ring[i]!, q = k.ring[j]!;
         const [na, nb] = k.edge[i]!;
@@ -72,10 +90,11 @@ export function extrude(reg: Region, z0: number, z1: number, { top = 0.05, botto
           const s = 1 / Math.hypot(1, nz);
           return { p: [pt[0] - m[0] * d, pt[1] - m[1] * d, z], n: [nn[0] * s, nn[1] * s, nz * s], u, w: z };
         };
-        b.quad(FACE.wall, V(p, ma, 0, w0, na, 0, len), V(q, mb, 0, w0, nb, 0, l2), V(q, mb, 0, w1, nb, 0, l2), V(p, ma, 0, w1, na, 0, len));
-        if (top) b.quad(FACE.bevel, V(p, ma, 0, w1, na, 1, len), V(q, mb, 0, w1, nb, 1, l2), V(q, mb, top, z1, nb, 1, l2), V(p, ma, top, z1, na, 1, len));
-        if (bottom) b.quad(FACE.bevel, V(p, ma, bottom, z0, na, -1, len), V(q, mb, bottom, z0, nb, -1, l2), V(q, mb, 0, w0, nb, -1, l2), V(p, ma, 0, w0, na, -1, len));
+        strip(0, FACE.wall, V(p, ma, 0, w0, na, 0, len), V(q, mb, 0, w0, nb, 0, l2), V(q, mb, 0, w1, nb, 0, l2), V(p, ma, 0, w1, na, 0, len));
+        if (top) strip(1, FACE.bevel, V(p, ma, 0, w1, na, 1, len), V(q, mb, 0, w1, nb, 1, l2), V(q, mb, top, z1, nb, 1, l2), V(p, ma, top, z1, na, 1, len));
+        if (bottom) strip(2, FACE.bevel, V(p, ma, bottom, z0, na, -1, len), V(q, mb, bottom, z0, nb, -1, l2), V(q, mb, 0, w0, nb, -1, l2), V(p, ma, 0, w0, na, -1, len));
         len = l2;
+        if (!k.soft[j]) last.fill(null);
       }
     }
   }
@@ -95,7 +114,7 @@ function ringNormals(ring: Ring, crease: number) {
     vn.push(dot > Math.cos(crease) ? [x / l, y / l] : null);
   }
   const edge = en.map((n, i) => [vn[i] ?? n, vn[(i + 1) % N] ?? n] as [P, P]);
-  return { ring, mitre, edge };
+  return { ring, mitre, edge, soft: vn.map((n) => n !== null) };
 }
 
 /** Revolves an [r, z] profile around z. Profile runs so that the outside is on its right-hand side (upwards on the outer wall). */
@@ -116,15 +135,16 @@ export function lathe(profile: P[], n = 48, crease = 0.5) {
     const flat = Math.abs(en[e]![1]) > 0.98;
     const g = flat ? (en[e]![1] > 0 ? FACE.top : FACE.bottom) : FACE.wall;
     const l2 = len + Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const ring = (t: P, nn: P, l: number) => Array.from({ length: n + 1 }, (_, k) => {
+      const th = (k / n) * TAU, cx = Math.cos(th), sy = Math.sin(th);
+      return b.v(g, [t[0] * cx, t[0] * sy, t[1]], [nn[0] * cx, nn[0] * sy, nn[1]], flat ? t[0] * cx : th * Math.max(p[0], q[0]), flat ? t[0] * sy : l);
+    });
+    const low = ring(p, np, len), high = ring(q, nq, l2);
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * TAU, c = ((k + 1) / n) * TAU;
-      const V = (t: P, nn: P, th: number, l: number): V => {
-        const cx = Math.cos(th), sy = Math.sin(th);
-        const uv = flat ? [t[0] * cx, t[0] * sy] : [th * Math.max(p[0], q[0]), l];
-        return { p: [t[0] * cx, t[0] * sy, t[1]], n: [nn[0] * cx, nn[0] * sy, nn[1]], u: uv[0]!, w: uv[1]! };
-      };
-      if (p[0] > 1e-6 && q[0] > 1e-6) b.quad(g, V(p, np, a, len), V(p, np, c, len), V(q, nq, c, l2), V(q, nq, a, l2));
-      else for (const t of p[0] > 1e-6 ? [V(p, np, a, len), V(p, np, c, len), V(q, nq, a, l2)] : [V(p, np, a, len), V(q, nq, c, l2), V(q, nq, a, l2)]) b.v(g, t.p, t.n, t.u, t.w);
+      // On the axis one side of the piece shrinks to a point.
+      if (p[0] > 1e-6 && q[0] > 1e-6) b.quad(g, low[k]!, low[k + 1]!, high[k + 1]!, high[k]!);
+      else if (p[0] > 1e-6) b.face(g, low[k]!, low[k + 1]!, high[k]!);
+      else b.face(g, low[k]!, high[k + 1]!, high[k]!);
     }
     len = l2;
   }
@@ -156,7 +176,7 @@ export function faceted(profile: P[], z: number, edge: number, ridge: number) {
     const u = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!], v = [d[0]! - a[0]!, d[1]! - a[1]!, d[2]! - a[2]!];
     const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
     const l = Math.hypot(...n); if (l < 1e-9) return;
-    for (const p of [a, c, d]) b.v(FACE.bevel, p, n.map((k) => k / l), p[0]!, p[1]!);
+    const [i, j, k] = [a, c, d].map((p) => b.v(FACE.bevel, p, n.map((q) => q / l), p[0]!, p[1]!)); b.face(FACE.bevel, i!, j!, k!);
   };
   const quad = (a: number[], c: number[], d: number[], e: number[]) => { tri(a, c, d); tri(a, d, e); };
   const N = profile.length;
@@ -178,11 +198,29 @@ export function faceted(profile: P[], z: number, edge: number, ridge: number) {
   return b.build();
 }
 
+/**
+ * Fits a solid to the materials it is given: slots that get the same material become one group, because every group is a draw call.
+ * Returns the materials that are left, or a single one.
+ */
+export function pack<M>(geo: BufferGeometry, material: M | M[]): M | M[] {
+  const index = geo.index; if (!Array.isArray(material) || !index || !geo.groups.length) return material;
+  const groups = geo.groups.map((g) => ({ ...g, m: material[g.materialIndex ?? 0]! })), left = [...new Set(groups.map((g) => g.m))];
+  const old = index.array.slice(); let start = 0;
+  geo.clearGroups();
+  left.forEach((m, i) => {
+    const from = start;
+    for (const g of groups) if (g.m === m) { index.array.set(old.subarray(g.start, g.start + g.count), start); start += g.count; }
+    if (left.length > 1) geo.addGroup(from, start - from, i);
+  });
+  return left.length > 1 ? left : left[0]!;
+}
+
 export function signedVolume(g: BufferGeometry) {
-  const p = g.getAttribute('position').array;
+  const p = g.getAttribute('position'), index = g.index!;
   let v = 0;
-  for (let i = 0; i < p.length; i += 9) {
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = Array.from(p.slice(i, i + 9)) as [number, number, number, number, number, number, number, number, number];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => index.getX(i + k)) as [number, number, number];
+    const ax = p.getX(a), ay = p.getY(a), az = p.getZ(a), bx = p.getX(b), by = p.getY(b), bz = p.getZ(b), cx = p.getX(c), cy = p.getY(c), cz = p.getZ(c);
     v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
   }
   return v;

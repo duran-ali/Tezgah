@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, Mesh, MOUSE, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, TOUCH, Vector3,
+  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, HalfFloatType, Mesh, MOUSE, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, TOUCH, Vector3,
   Vector2, WebGLRenderer, WebGLRenderTarget, type Object3D, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -25,7 +25,7 @@ export class Stage {
   constructor(readonly host: HTMLElement) {
     const r = (this.renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }));
     r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
-    r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap;
+    r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; r.shadowMap.autoUpdate = false; // once a frame, not again for the ambient occlusion
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.append(r.domElement);
     this.scene.environment = this.studio = studioEnvironment(r);
@@ -61,7 +61,8 @@ export class Stage {
   set poster(on: boolean) {
     this.floor.visible = on; if (this.bench) this.bench.visible = !on;
     this.scene.background = on ? null : new Color(0x15110e);
-    this.scene.fog = on ? null : new Fog(0x15110e, 330, 900);
+    // Always a fog, far out of sight on the poster: without one every material would have to be compiled again for the workshop.
+    this.scene.fog = on ? new Fog(0x15110e, 1e6, 1e7) : new Fog(0x15110e, 330, 900);
     this.renderer.setClearColor(0, 0);
   }
   private readonly studio: Texture;
@@ -95,14 +96,18 @@ export class Stage {
   }
   /** Parts standing high above the bench need the lamp further up, or they would throw no shadow. */
   set tall(on: boolean) {
-    this.controls.maxDistance = on ? 620 : 260; if (this.scene.fog instanceof Fog) this.scene.fog.near = on ? 560 : 330;
+    this.wake();
+    this.controls.maxDistance = on ? 620 : 260; if (this.scene.fog instanceof Fog && this.scene.fog.far < 1e6) this.scene.fog.near = on ? 560 : 330;
     this.sun.position.set(-70, 130, -62).multiplyScalar(on ? 2.2 : 1); }
   /** What one finger or the left button does on the bench: slide the picture or go round the watch. */
   set sliding(on: boolean) { this.controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE; this.controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE; }
   /** The workshop around the watch. */
   bench: Object3D | null = null;
 
+  /** Called after the picture was wiped by a new size. */
+  onResize: (() => void) | null = null;
   resize() {
+    this.wake(); this.onResize?.();
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h);
     this.camera.aspect = w / h;
@@ -155,7 +160,15 @@ export class Stage {
   /** Goes round the watch by itself, in turns a second. */
   set orbit(turns: number) { this.controls.autoRotate = turns > 0; this.controls.autoRotateSpeed = turns * 60; }
 
-  render(dt: number) {
+  /** Seconds for which the picture is still drawn although nothing moves. */
+  private awake = 1;
+  wake() { this.awake = 1; }
+  /**
+   * Draws the next picture. When nothing `moved`, neither in it nor the camera, the last one stays: a watch at rest on the bench costs no power.
+   * `calm`: drawn at half the pace on purpose.
+   */
+  render(dt: number, moved = true, calm = false) {
+    const turned = moved; if (this.goal || this.mood !== this.moodTo) moved = true;
     if (this.goal) {
       const k = 1 - Math.exp(-dt / 0.28);
       this.camera.position.lerp(this.goal.pos, k); this.controls.target.lerp(this.goal.target, k);
@@ -163,12 +176,14 @@ export class Stage {
     }
     if (!this.afloat) {
       if (this.mood !== this.moodTo) { const d = this.moodTo - this.mood; this.mood = Math.abs(d) <= dt / 0.8 ? this.moodTo : this.mood + (Math.sign(d) * dt) / 0.8; this.light(); }
-      if (this.aside.distanceToSquared(this.asideTo) > 1e-9) { this.aside.lerp(this.asideTo, 1 - Math.exp(-dt / 0.28)); this.offset(); }
-      this.controls.update(dt);
+      if (this.aside.distanceToSquared(this.asideTo) > 1e-9) { this.aside.lerp(this.asideTo, 1 - Math.exp(-dt / 0.28)); this.offset(); moved = true; }
+      if (this.controls.update(dt)) moved = true;
     }
-    this.composer.render(dt);
-    // Drop costly effects when the machine cannot keep up.
-    this.slow = dt > 1 / 28 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
+    this.awake = moved ? Math.max(this.awake, 0.3) : this.awake - dt; if (this.awake <= 0) return;
+    // The lamp stands still, so going round a watch at rest leaves its shadows as they are.
+    this.renderer.shadowMap.needsUpdate = turned || this.awake > 0.3; this.composer.render(dt);
+    // Drop costly effects when the machine cannot keep up. A long gap is not slowness: the page was in the background.
+    this.slow = dt > 0.5 ? this.slow : dt > (calm ? 1 / 20 : 1 / 28) ? this.slow + dt : Math.max(0, this.slow - dt * 2);
     if (this.slow > 2.5) {
       this.slow = 0;
       if (this.ao.enabled) this.ao.enabled = false;
@@ -176,22 +191,34 @@ export class Stage {
     }
   }
 
-  /** Renders one object on a transparent background, for the parts tray. */
-  thumbnail(obj: Object3D, dir: Vector3, up: Vector3, size: number, out: CanvasRenderingContext2D) {
-    const s = new Scene(); s.environment = this.scene.environment; s.environmentIntensity = 1.05;
-    const g = new Group(); s.add(g);
-    const parent = obj.parent; g.add(obj);
-    const vis = obj.visible; obj.visible = true;
-    const box = new Box3().setFromObject(obj), c = box.getCenter(new Vector3());
-    const r = Math.max(0.8, box.getSize(new Vector3()).length() / 2);
-    const cam = new PerspectiveCamera(18, 1, 0.5, 2000);
-    cam.up.copy(up); cam.position.copy(c).addScaledVector(dir.clone().normalize(), (r / Math.sin((9 * Math.PI) / 180)) * 0.92); cam.lookAt(c);
-    const light = new DirectionalLight(0xffffff, 1.6); light.position.copy(c).addScaledVector(dir, 50).addScaledVector(up, 40); light.target.position.copy(c); s.add(light, light.target);
-    const { renderer: R } = this, pr = R.getPixelRatio(), w = this.host.clientWidth, h = this.host.clientHeight;
-    R.setPixelRatio(1); R.setSize(size, size, false); R.setClearColor(0, 0); R.clear();
-    R.render(s, cam);
-    out.clearRect(0, 0, size, size); out.drawImage(R.domElement, 0, 0);
-    R.setPixelRatio(pr); R.setSize(w, h);
-    obj.visible = vis; g.remove(obj); parent?.add(obj);
+  private readonly table = new Scene();
+  private readonly lamp = new DirectionalLight(0xffffff, 1.6);
+  /** Lays objects on the empty table under the lamp for as long as `f` takes, then puts them back. */
+  private lay<T>(objects: Object3D[], f: (s: Scene) => T): T {
+    const s = this.table; if (!s.children.length) { s.add(this.lamp, this.lamp.target); s.environment = this.studio; s.environmentIntensity = 1.05; }
+    const was = objects.map((o) => ({ o, parent: o.parent, visible: o.visible }));
+    for (const o of objects) { s.add(o); o.visible = true; }
+    try { return f(s); } finally { for (const { o, parent, visible } of was) { o.visible = visible; if (parent) parent.add(o); else o.removeFromParent(); } }
+  }
+  /** Gets the materials ready for `pictures` and for the bench without holding up the page. */
+  async prepare(objects: Object3D[]) {
+    const { renderer: R } = this, cam = new PerspectiveCamera(), jobs = [this.lay(objects, (s) => R.compileAsync(s, cam))];
+    if (this.bench) { const on = this.bench.visible, to = R.getRenderTarget(); this.bench.visible = true; R.setRenderTarget(this.composer.readBuffer); jobs.push(R.compileAsync(this.bench, this.camera, this.scene)); R.setRenderTarget(to); this.bench.visible = on; }
+    await Promise.all(jobs);
+  }
+  /** Draws objects on a transparent background, all on one sheet, and hands out the sheet with the corner of each picture. */
+  pictures(list: { object: Object3D; dir: Vector3 }[], up: Vector3, size: number, out: (i: number, sheet: HTMLCanvasElement, x: number, y: number) => void) {
+    const { renderer: R } = this, cols = Math.min(list.length, 8), rows = Math.ceil(list.length / 8), pr = R.getPixelRatio(), cam = new PerspectiveCamera(18, 1, 0.5, 2000);
+    R.setPixelRatio(1); R.setSize(cols * size, rows * size, false); R.setClearColor(0, 0); R.setScissorTest(true);
+    list.forEach(({ object, dir }, i) => this.lay([object], (s) => {
+      const box = new Box3().setFromObject(object), c = box.getCenter(new Vector3()), r = Math.max(0.8, box.getSize(new Vector3()).length() / 2), x = (i % 8) * size, y = (rows - 1 - Math.floor(i / 8)) * size;
+      cam.up.copy(up); cam.position.copy(c).addScaledVector(dir.clone().normalize(), (r / Math.sin((9 * Math.PI) / 180)) * 0.92); cam.lookAt(c);
+      this.lamp.position.copy(c).addScaledVector(dir, 50).addScaledVector(up, 40); this.lamp.target.position.copy(c);
+      R.setViewport(x, y, size, size); R.setScissor(x, y, size, size); R.render(s, cam);
+    }));
+    // Reading back from the graphics card is slow, so it is done once for the whole sheet.
+    const sheet = document.createElement('canvas'); sheet.width = cols * size; sheet.height = rows * size; sheet.getContext('2d')!.drawImage(R.domElement, 0, 0);
+    list.forEach((_, i) => out(i, sheet, (i % 8) * size, Math.floor(i / 8) * size));
+    R.setScissorTest(false); R.setPixelRatio(pr); R.setSize(this.host.clientWidth, this.host.clientHeight); this.wake();
   }
 }

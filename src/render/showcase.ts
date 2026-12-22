@@ -31,10 +31,10 @@ function leaning(rest: Vector3, lean: number) {
 }
 /** Sets a movement to the visitor's clock and calendar. The fourth hand shows Greenwich, the chronograph counts the visit. */
 export function tellTime(m: Movement) {
-  const n = new Date();
+  const n = new Date(), counted = m.chronoTime;
   m.reset(); m.caps = ALL_CAPS(m.cal); m.wind = m.cal.windTurns * 0.9;
   m.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); m.dateSet = n.getDate() - 1; m.daySet = (n.getDay() + 6) % 7;
-  m.gmtSet = Math.round(n.getTimezoneOffset() / 60); m.start(); m.pushStart();
+  m.gmtSet = Math.round(n.getTimezoneOffset() / 60); m.start(); m.pushStart(); m.chronoTime = counted;
 }
 
 /** The welcome screen: a running watch taken apart in the air. The visitor turns it, comes closer and asks about its parts. */
@@ -65,6 +65,8 @@ export class Showcase {
     this.movement = new Movement(cal);
     tellTime(this.movement);
   }
+  /** Sets the watch again after it stood still for a while. */
+  tell() { tellTime(this.movement); }
   /** Somebody took the watch in hand: it stops turning for a while. */
   private held() { this.touched = true; this.homing = 1; this.idle = this.follow = 0; }
   /** Turns the watch like a ball under the finger; pixels. */

@@ -23,8 +23,13 @@ export function createMaterials() {
   const gilt = metal(GILT, 0.22);
   const giltPolished = metal(0xecc06a, 0.1);
 
-  const grained = (color: number, r: number, roughness = 0.26, anisotropy = 0.7) =>
-    metal(color, roughness, { normalMap: centred(circ.normal, r), anisotropy, anisotropyMap: centred(circ.aniso, r) });
+  // Wheels of one size share a material, also between watches.
+  const wheels = new Map<string, MeshPhysicalMaterial>();
+  const grained = (color: number, r: number, roughness = 0.26, anisotropy = 0.7) => {
+    const key = [color, r, roughness, anisotropy].join(); let m = wheels.get(key);
+    if (!m) wheels.set(key, (m = metal(color, roughness, { normalMap: centred(circ.normal, r), anisotropy, anisotropyMap: centred(circ.aniso, r) })));
+    return m;
+  };
 
   const sunray = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.2, clearcoatRoughness: 0.04 });
   const azure = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(circ.normal, 4.4), normalScale: new Vector2(2.4, 2.4), anisotropy: 0.6, anisotropyMap: centred(circ.aniso, 4.4), clearcoat: 0.7, clearcoatRoughness: 0.05 });

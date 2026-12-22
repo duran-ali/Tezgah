@@ -16,7 +16,7 @@ export function ticks(min: number, max: number, whole: boolean): number[] {
 /** Columns over time, growing from zero. The pointer, a finger or the arrow keys pick one; everything it says is also in the table below. */
 export class Chart {
   readonly root = el('div.chart');
-  private readonly tip = el('div.tip', { hidden: true });
+  private readonly tip = el('div.tip', { hidden: true, role: 'status' });
   private points: Point[] = [];
   private look!: Look;
   private at = -1;

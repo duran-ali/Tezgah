@@ -1,5 +1,7 @@
 # Saat Atölyesi: tasarım (onaylandı)
 
+> Tarihsel tasarım notu. Güncel durum için README.md ve docs/gelistirme.md dosyalarına bak.
+
 **Amaç.** Kullanıcı, tarayıcıdaki bir atölyede ETA/Unitas 6497-1 mekanizmasını parça parça
 boş bir kasaya kurar ve mekanik saatin nasıl çalıştığını yaparak öğrenir. Öncelik: gerçekçi
 3D görüntü ve doğru hareket. Site basit kalır.

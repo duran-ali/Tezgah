@@ -112,7 +112,8 @@ export interface CalibreSpec {
   gmt?: boolean;
   day?: boolean;
   chronograph?: boolean;
-  hacking?: boolean;
+  /** What the stop lever holds while the crown is fully out. */
+  hacking?: 'wheel' | 'balance';
   /** Days and hours the quick-set moves per turn of the corrector, where they are not the usual ones. */
   quick?: { days: number; hours: number; /** A wheel stands between the setting wheel and the corrector. */ idler?: boolean };
   /** Parts that must be in place before the spring can be wound and drive the train; the ratchet wheel alone when left out. */

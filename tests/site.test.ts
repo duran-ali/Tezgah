@@ -63,8 +63,17 @@ describe('session', () => {
     let up = false;
     const { s, enter } = fake(async (id, hand) => { if (!up) throw new Error('Failed to fetch'); return ada({ [id]: hand }); });
     enter(ada()); s.finish('6497-1', false); await flush();
-    expect(s.points).toBe(100); expect(kept.get('saat-atolyesi:bitenler')).toContain('6497-1');
+    expect(s.points).toBe(100); expect(kept.get('saat-atolyesi:bitenler:a')).toContain('6497-1');
     up = true; enter(ada()); await flush();
-    expect(s.points).toBe(100); expect(kept.has('saat-atolyesi:bitenler')).toBe(false);
+    expect(s.points).toBe(100); expect(kept.size).toBe(0);
+  });
+  it('never hands one member’s work to the next', async () => {
+    const sent: string[] = [], done: (() => void)[] = []; let who = 'a';
+    const { s, enter } = fake((id, hand) => { const me = { ...ada({ [id]: hand }), id: who }; sent.push(`${who} ${id}`); return new Promise((go) => done.push(() => go(me))); });
+    const come = (id: string) => { who = id; enter({ ...ada(), id }); };
+    // Signs out while the server is still writing it down; the next one is here before the answer.
+    come('a'); s.finish('7750', true); await flush(); enter(null); expect(s.points).toBe(0); come('b'); expect(s.points).toBe(0); s.finish('7001', false);
+    done[0]!(); await flush(); expect(s.me?.id).toBe('b'); expect(sent).toEqual(['a 7750', 'b 7001']);
+    done[1]!(); await flush(); expect(s.points).toBe(150); expect(kept.size).toBe(0);
   });
 });

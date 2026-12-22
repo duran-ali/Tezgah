@@ -214,12 +214,14 @@ export class Movement {
   get displayTime() { return this.trainTime + (this.setOffset / TAU) * 3600; }
   get datePosition() { return dateTravel(this.displayTime) + step1(this.dateSet); }
   get dayPosition() { return dateTravel(this.displayTime) + step1(this.daySet); }
+  /** Steps that have been completed. What the hands and the crown each have under way must not add up to a whole one. */
+  private shown(set: number) { return Math.round(dateTravel(this.displayTime) - 0.01) + Math.round(step1(set)); }
   /** Day in the window, 0 = Monday. */
-  get day() { return mod(Math.round(this.dayPosition - 0.01), 7); }
+  get day() { return mod(this.shown(this.daySet), 7); }
   /** Seconds since midnight in the second time zone. */
   get gmtTime() { return this.displayTime + step1(this.gmtSet) * 3600; }
   /** Date in the window, 1..31. */
-  get date() { return mod(Math.round(this.datePosition - 0.01), 31) + 1; }
+  get date() { return mod(this.shown(this.dateSet), 31) + 1; }
 
   step(dtReal: number) {
     const dt = Math.min(Math.max(dtReal, 0), 0.1); // hidden tab: never jump

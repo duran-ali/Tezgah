@@ -2,6 +2,7 @@ import { Color, Group, Mesh, Raycaster, Vector2, Vector3, type Camera, type Mate
 import type { Calibre, PartId } from '../sim/calibre';
 import type { Movement } from '../sim/movement';
 import { SCREW_LIFT, progress, reachOf, spread, type Hit, type Place } from './explode';
+import { fuse } from './fuse';
 import type { Materials } from './materials';
 import { build } from './parts';
 import { dress, type Tone } from './tones';
@@ -47,7 +48,7 @@ export class Watch {
     this.frame.matrixAutoUpdate = false;
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
     this.root.add(this.frame);
-    this.middle = caseMiddle(this.x).object; this.frame.add(this.middle);
+    this.middle = caseMiddle(this.x).object; fuse(this.middle); this.frame.add(this.middle);
     this.bracelet = new Bracelet(M); this.bracelet.object.visible = false; this.frame.add(this.bracelet.object);
     this.root.rotation.x = Math.PI;
   }
@@ -61,10 +62,10 @@ export class Watch {
   /** The links fall the other way when the watch is turned over. */
   private drape() { if (this.lie) this.bracelet.pose(between(this.lie.back, this.lie.dial, this.root.rotation.x / Math.PI)); }
 
-  build(id: PartId) { const p = build(this.x, id); this.parts.set(id, p); p.object.visible = false; return p; }
+  build(id: PartId) { const p = build(this.x, id); fuse(p.object); this.parts.set(id, p); p.object.visible = false; return p; }
   /** Makes the dial and its hands again in another colour, each in the place of the old one. Returns what was replaced. */
   repaint(tone: Tone): PartId[] {
-    this.mark(null); this.x.dial = dress(this.x.L.dial, tone);
+    this.dull(); this.x.dial = dress(this.x.L.dial, tone);
     const ids = (['dial', 'hourHand', 'minuteHand', 'secondHand', 'chronoHand'] as PartId[]).filter((id) => this.parts.has(id));
     for (const id of ids) {
       const old = this.parts.get(id)!, p = this.build(id);
@@ -164,6 +165,8 @@ export class Watch {
   }
   private lit = new Map<Mesh, Material | Material[]>();
   private readonly bright = new Map<Material, Material>();
+  /** Lets go of the bright copies: they would keep the prints of an old dial in memory. */
+  private dull() { this.mark(null); for (const b of this.bright.values()) b.dispose(); this.bright.clear(); }
   /** Makes one part stand out, or none. */
   mark(object: Object3D | null) {
     for (const [mesh, m] of this.lit) mesh.material = m;
@@ -181,7 +184,7 @@ export class Watch {
     for (const s of p.screws) { s.object.visible = true; s.object.position.z = 0; s.object.rotation.z = 0; }
   }
   /** Frees the GPU memory of this watch when another calibre takes its place. */
-  dispose() { free(this.root); this.root.removeFromParent(); }
+  dispose() { this.dull(); free(this.root); this.root.removeFromParent(); }
   clear() { this.mark(null); this.apart = 0; this.wide = false; this.waiting = this.after = null; this.places.clear(); this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */
@@ -201,7 +204,10 @@ export class Watch {
     }
   }
 
-  update(dt: number, m: Movement) {
+  private seen: Record<string, number> = {};
+  /** Moves everything on by `dt`. Returns whether anything on the watch looks different from before. */
+  update(dt: number, m: Movement): boolean {
+    let moved = this.busy || this.moving || this.arriving < 1;
     if (this.flipT < 1) {
       this.flipT = Math.min(1, this.flipT + dt / 1.1);
       const k = inOut(this.flipT);
@@ -211,12 +217,14 @@ export class Watch {
     }
     if (this.arriving < 1) { this.arriving = Math.min(1, this.arriving + dt / 0.9); this.bracelet.apart = 90 * (1 - ease(this.arriving)); }
     this.stepApart(dt);
-    this.pull += (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06));
+    const pull = (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06)); this.pull += pull; moved ||= Math.abs(pull) > 1e-5;
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
     // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.
     if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.apart > 0 || this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
     const a = m.angles();
-    for (const id of this.shown) this.parts.get(id)!.update?.(a, m, this.pull);
+    for (const id of this.shown) { const p = this.parts.get(id)!; if (p.object.visible) p.update?.(a, m, this.pull); }
+    const { seen } = this; for (const k in a) { const v = a[k as keyof typeof a]; if (!(Math.abs(v - seen[k]!) < 1e-6)) { seen[k] = v; moved = true; } }
+    return moved;
   }
 
   private stepPlacing(q: Placing, dt: number) {

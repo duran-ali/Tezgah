@@ -14,7 +14,10 @@ export class Account {
   constructor(root: HTMLElement, private readonly s: Session) {
     root.append(this.box);
     // A click on the dimmed page lands on the dialog element itself.
-    this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box) this.box.close(); });
+    this.box.addEventListener('pointerdown', (e) => {
+      const b = this.box.getBoundingClientRect(); // its own border and scroll bar count as inside
+      if (e.target === this.box && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) this.box.close();
+    });
     s.onChange(() => {
       if (this.box.open && s.me && (this.view === 'in' || this.view === 'up')) this.box.close();
       else if (this.box.open && this.view === 'me') this.draw();
@@ -28,7 +31,10 @@ export class Account {
     const close = el('button.close', { type: 'button', 'aria-label': 'Kapat', onclick: () => this.box.close() }, '×');
     this.box.replaceChildren(el('div', {}, close, ...(this.s.backend.mode === 'off' ? this.soon() : this[this.view]())));
   }
-  private soon() { return [el('h2', {}, 'Üyelik yakında'), el('p', {}, 'Hesaplar henüz açılmadı. Bitirdiğin mekanizmalar bu tarayıcıda saklanıyor ve üyelik açılınca hesabına geçecek.')]; }
+  private soon() {
+    if (this.s.backend.broken) return [el('h2', {}, 'Hesaplara ulaşılamıyor'), el('p', {}, 'Bağlantını kontrol edip sayfayı yenile. Bu arada bitirdiğin mekanizmalar bu tarayıcıda saklanıyor.')];
+    return [el('h2', {}, 'Üyelik yakında'), el('p', {}, 'Hesaplar henüz açılmadı. Bitirdiğin mekanizmalar bu tarayıcıda saklanıyor ve üyelik açılınca hesabına geçecek.')];
+  }
 
   private field(label: string, name: string, more: Record<string, unknown>, hint?: string) {
     return el('label', {}, el('span', {}, label), el('input', { name, required: true, ...more }), hint ? el('small', {}, hint) : null);
@@ -65,10 +71,10 @@ export class Account {
       el('p.small', {}, 'E-postan yalnızca giriş için kullanılır, kimseye gösterilmez. Hesabını istediğin an silebilirsin.'),
       el('p.links', {}, this.link('Hesabım var, giriş yap', 'in'))].filter((x) => x !== null);
   }
-  private sent() { return [el('h2', {}, 'E-postana bak'), el('p', {}, `${this.note} adresiyle bir hesap varsa oraya bir bağlantı gönderdik. Yeni şifreni orada belirle, sonra buradan giriş yap. Posta gelmezse gereksiz klasörüne de bak.`), el('p.links', {}, this.link('Girişe dön', 'in'))]; }
+  private sent() { return [el('h2', { tabIndex: -1 }, 'E-postana bak'), el('p', {}, `${this.note} adresiyle bir hesap varsa oraya bir bağlantı gönderdik. Yeni şifreni orada belirle, sonra buradan giriş yap. Posta gelmezse gereksiz klasörüne de bak.`), el('p.links', {}, this.link('Girişe dön', 'in'))]; }
   private reset() {
     return [el('h2', {}, 'Şifreni yenile'), el('p', {}, 'E-postana yeni şifre belirleyebileceğin bir bağlantı göndereceğiz.'),
-      this.form('Bağlantı gönder', [this.email()], async (f) => { await this.s.backend.sendReset(f.email!.trim()); this.note = f.email!.trim(); this.view = 'sent'; this.draw(); }),
+      this.form('Bağlantı gönder', [this.email()], async (f) => { await this.s.backend.sendReset(f.email!.trim()); this.note = f.email!.trim(); this.view = 'sent'; this.draw(); this.box.querySelector('h2')?.focus(); }),
       el('p.links', {}, this.link('Girişe dön', 'in'))];
   }
   private me() {

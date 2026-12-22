@@ -45,7 +45,9 @@ service cloud.firestore {
         && request.resource.data.builds == {} && request.resource.data.points == 0 && request.resource.data.count == 0
         && request.resource.data.at == request.time && request.resource.data.joined == request.time;
       allow update: if isMe(id) && (finished(resource.data, request.resource.data) || commented(resource.data, request.resource.data));
-      allow delete: if isMe(id) && !existsAfter(/databases/$(database)/documents/names/$(fold(resource.data.name)));
+      // Leaving and joining again must not be a way round the pause between comments.
+      allow delete: if isMe(id) && !existsAfter(/databases/$(database)/documents/names/$(fold(resource.data.name)))
+        && (!('last' in resource.data) || request.time > resource.data.last.at + duration.value(20, 's'));
     }
     match /names/{key} {
       allow get: if true;

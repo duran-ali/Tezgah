@@ -43,21 +43,33 @@ export function live(): Backend {
   };
   const count = (add: Partial<Omit<Day, 'day'>>) => setDoc(doc(db, 'days', dayOf(new Date())), Object.fromEntries((['visits', 'users', 'week', 'month', 'fresh', 'members'] as const).map((k) => [k, increment(add[k] ?? 0)])), { merge: true });
 
-  let tell: (me: Me | null) => void = () => {}, turn = 0, busy = false;
-  const refresh = async (u: User | null) => {
-    const mine = ++turn, me = u ? await profile(u).catch(() => null) : null;
-    if (mine === turn) tell(me);
+  let say: (me: Me | null) => void = () => {}, turn = 0, busy = false, admin = false;
+  const tell = (me: Me | null) => { turn++; admin = !!me?.admin; say(me); };
+  /** Reads who is signed in. Without an answer the page goes on as for a guest and asks again later. */
+  const refresh = async (u: User | null, tries = 0) => {
+    const mine = ++turn;
+    try { const me = u ? await profile(u) : null; if (mine === turn) tell(me); } catch {
+      if (mine !== turn) return;
+      if (!tries) { tell(null); return void again(u, turn, 1); }
+      void again(u, turn, tries + 1);
+    }
   };
+  const again = async (u: User | null, mine: number, tries: number) => {
+    if (tries > 5) return;
+    await new Promise<void>((go) => { const t = setTimeout(done, 5000 * 3 ** (tries - 1)); function done() { clearTimeout(t); removeEventListener('online', done); go(); } addEventListener('online', done); });
+    if (mine === turn && auth.currentUser === u && !busy) void refresh(u, tries);
+  };
+  let out = new Set<string>(); // members who may not comment, read with the first page
   return {
     mode: 'live',
-    watch(cb) { tell = cb; onAuthStateChanged(auth, (u) => { if (!busy) void refresh(u); }); },
+    watch(cb) { say = cb; onAuthStateChanged(auth, (u) => { if (!busy) void refresh(u); }); },
     signUp: (username, email, password) => ask(async () => {
       if ((await getDoc(doc(db, 'names', foldName(username)))).exists()) throw new Problem(TAKEN);
       busy = true; // the account is there a moment before its profile
       try {
         const { user: u } = await createUserWithEmailAndPassword(auth, email, password);
         try { await settle(u.uid, username); } catch (e) { await deleteUser(u).catch(() => {}); throw denied(e) ? new Problem(TAKEN) : e; }
-        await refresh(u);
+        tell({ id: u.uid, username, admin: false, builds: {} });
       } finally { busy = false; }
       void count({ members: 1 }).catch(() => {});
     }),
@@ -65,9 +77,11 @@ export function live(): Backend {
       busy = true;
       try {
         const { user: u } = await signInWithEmailAndPassword(auth, email, password);
-        // The page was closed in the middle of signing up: give the account a name so that it works.
-        if (!(await getDoc(doc(db, 'users', u.uid))).exists()) await settle(u.uid, `usta_${u.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`);
-        await refresh(u);
+        try {
+          // The page was closed in the middle of signing up: give the account a name so that it works.
+          let me = await profile(u); if (!me) { await settle(u.uid, `usta_${u.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`); me = await profile(u); }
+          tell(me);
+        } catch (e) { await signOut(auth).catch(() => {}); throw e; } // half signed in would only confuse
       } finally { busy = false; }
     }),
     signOut: () => signOut(auth),
@@ -75,12 +89,13 @@ export function live(): Backend {
     deleteAccount: (password) => ask(async () => {
       const u = user(), id = u.uid;
       await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, password));
+      const me = await getDoc(doc(db, 'users', id)), last = me.data()?.last as { at: Timestamp } | undefined;
+      if (last && Date.now() - at(last.at).getTime() < 25000) throw new Problem('Az önce yorum yazdın. Yarım dakika sonra yeniden dene.'); // the rules ask for this pause
       for (;;) {
         const mine = await getDocs(query(collection(db, 'comments'), where('user', '==', id), limit(50)));
         if (mine.empty) break;
         const b = writeBatch(db); mine.forEach((c) => b.delete(c.ref)); await b.commit();
       }
-      const me = await getDoc(doc(db, 'users', id));
       if (me.exists()) { const b = writeBatch(db); b.delete(me.ref); b.delete(doc(db, 'names', foldName(me.data().name as string))); await b.commit(); }
       await deleteUser(u);
     }),
@@ -91,7 +106,7 @@ export function live(): Backend {
         if (total(builds) !== d.points) t.update(ref, { builds, points: total(builds), count: Object.keys(builds).length, at: serverTimestamp() });
         return { ...d, builds };
       });
-      return shape(ref.id, was, (await getDoc(doc(db, 'admins', ref.id))).exists());
+      return shape(ref.id, was, admin);
     }),
     masters: () => ask(async () => {
       const all = await getDocs(query(collection(db, 'users'), where('points', '>', 0), orderBy('points', 'desc'), limit(10)));
@@ -126,8 +141,7 @@ export function live(): Backend {
       return { today, days: days.docs.map((d) => ({ ...(d.data() as Omit<Day, 'day'>), day: d.id })), members, comments: comments.data().count, builds };
     }),
     members: (after) => ask(async () => {
-      const [list, blocked] = await Promise.all([getDocs(query(collection(db, 'users'), orderBy('joined', 'desc'), ...(after ? [startAfter(Timestamp.fromDate(after.joined))] : []), limit(MEMBERS))), getDocs(collection(db, 'blocked'))]);
-      const out = new Set(blocked.docs.map((d) => d.id));
+      const [list] = await Promise.all([getDocs(query(collection(db, 'users'), orderBy('joined', 'desc'), ...(after ? [startAfter(Timestamp.fromDate(after.joined))] : []), limit(MEMBERS))), after ? null : getDocs(collection(db, 'blocked')).then((b) => { out = new Set(b.docs.map((d) => d.id)); })]);
       return list.docs.map((u) => { const d = u.data(); return { id: u.id, username: d.name as string, points: d.points as number, builds: d.count as number, joined: at(d.joined), blocked: out.has(u.id) }; });
     }),
     block: (id, on) => ask(() => { const ref = doc(db, 'blocked', id); return on ? setDoc(ref, { at: serverTimestamp() }) : deleteDoc(ref); }),

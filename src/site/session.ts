@@ -7,7 +7,8 @@ const DONE = 'saat-atolyesi:bitenler', SEEN = 'saat-atolyesi:son-ziyaret';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-/** Who is here and what they have finished. Without an account, finished movements wait in this browser and move to the account on sign-in. */
+/** Who is here and what they have finished. Without an account, finished movements wait in this browser and move to the account on sign-in.
+ * What a member finished waits under their own id, so that it never ends up with the next person at this browser. */
 export class Session {
   me: Me | null = null;
   /** False until the server has said for the first time who is here. */
@@ -16,20 +17,25 @@ export class Session {
   private syncing = false;
 
   constructor(readonly backend: Backend) {
-    backend.watch((me) => { this.me = me; this.known = true; this.tell(); void this.sync(); });
+    backend.watch((me) => {
+      this.me = me; this.known = true;
+      if (me) { const guest = this.read(DONE); this.wait(merge(this.waiting(), guest)); set(DONE, null); } // what a guest finished belongs to whoever signs in first
+      this.tell(); void this.sync();
+    });
   }
   onChange(f: () => void) { this.listeners.add(f); }
   private tell() { for (const f of this.listeners) f(); }
 
-  private get waiting(): Builds { try { return JSON.parse(get(DONE) ?? '{}') as Builds; } catch { return {}; } }
-  private set waiting(b: Builds) { set(DONE, Object.keys(b).length ? JSON.stringify(b) : null); }
-  get builds(): Builds { return merge(this.me?.builds ?? {}, this.waiting); }
+  private read(key: string): Builds { try { return (JSON.parse(get(key) ?? 'null') ?? {}) as Builds; } catch { return {}; } }
+  private waiting(id = this.me?.id): Builds { return this.read(id ? `${DONE}:${id}` : DONE); }
+  private wait(b: Builds, id = this.me?.id) { set(id ? `${DONE}:${id}` : DONE, Object.keys(b).length ? JSON.stringify(b) : null); }
+  get builds(): Builds { return merge(this.me?.builds ?? {}, this.waiting()); }
   get points() { return total(this.builds); }
 
   /** Notes a finished movement. Returns the points it added. */
   finish(id: CalibreId, byHand: boolean) {
     const before = this.points;
-    this.waiting = merge(this.waiting, { [id]: byHand });
+    this.wait(merge(this.waiting(), { [id]: byHand }));
     const gained = this.points - before;
     this.tell(); void this.sync();
     return gained;
@@ -40,13 +46,11 @@ export class Session {
     this.syncing = true;
     try {
       for (;;) {
-        const next = (Object.entries(this.waiting) as [CalibreId, boolean][])[0], who = this.me?.id;
-        if (!next || !who) break;
-        const [id, hand] = next, me = await this.backend.finish(id, hand);
-        if (this.me?.id !== who) break; // signed out meanwhile
-        this.me = me;
-        const rest = this.waiting; if (rest[id] === hand) { delete rest[id]; this.waiting = rest; }
-        this.tell();
+        const who = this.me?.id, next = who && (Object.entries(this.waiting(who)) as [CalibreId, boolean][])[0];
+        if (!next) break;
+        const [id, hand] = next, me = await this.backend.finish(id, hand), rest = this.waiting(who);
+        if (rest[id] === hand) { delete rest[id]; this.wait(rest, who); }
+        if (this.me?.id === who) { this.me = me; this.tell(); } // else signed out meanwhile; go on with whoever is here now
       }
     } catch { /* offline */ } finally { this.syncing = false; }
   }

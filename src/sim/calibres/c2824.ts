@@ -52,7 +52,7 @@ export const c2824: CalibreSpec = {
   escape: { teeth: 20, radius: 3.47, span: 3.5 }, rollerRadius: 0.82,
   beatsPerHour: 28800, liftAngle: 50 * DEG, reserveHours: 42, jewels: 25,
   spring: { arborR: 1.5, drumR: 7.75 },
-  crown: ['wind', 'date', 'set'], automatic: true, hacking: true, setParts: ['jumper', 'settingWheel', 'cannon', 'minuteWheel'],
+  crown: ['wind', 'date', 'set'], automatic: true, hacking: 'wheel', setParts: ['jumper', 'settingWheel', 'cannon', 'minuteWheel'],
   milestones: {
     ...milestones('8', '9°'),
     rotor: { title: 'Saat kendini kurabiliyor', how: '“Salla” düğmesine basılı tut. Rotor iki yöne de dönse zemberek hep aynı yönde kurulur.', why: 'Rotor yaklaşık 290 tur atınca cırcır çarkı yalnızca bir tur döner. Kuvvet böyle çoğalır. 10 saniyelik sallama saate yarım saate yakın güç verir.' },

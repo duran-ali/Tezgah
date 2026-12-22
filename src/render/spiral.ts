@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 
 /** A flat ribbon wound into a spiral, rebuilt from [radius, angle] pairs when its shape changes. */
 export class SpiralRibbon {
@@ -26,10 +26,10 @@ export class SpiralRibbon {
   }
   set(shape: ArrayLike<number>, turn = 0) {
     const { points: n, pos, nor, z0, z1 } = this;
-    const h = this.thickness / 2;
+    const h = this.thickness / 2; let far = 0;
     for (let i = 0; i < n; i++) {
       const r = shape[i * 2]!, a = shape[i * 2 + 1]! + turn, c = Math.cos(a), s = Math.sin(a);
-      const ri = r - h, ro = r + h;
+      const ri = r - h, ro = r + h; if (ro > far) far = ro;
       const put = (f: number, k: number, rr: number, z: number, nx: number, ny: number, nz: number) => {
         const o = ((f * n + i) * 2 + k) * 3;
         pos[o] = rr * c; pos[o + 1] = rr * s; pos[o + 2] = z; nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
@@ -41,6 +41,6 @@ export class SpiralRibbon {
     }
     this.geometry.attributes.position!.needsUpdate = true;
     this.geometry.attributes.normal!.needsUpdate = true;
-    this.geometry.computeBoundingSphere();
+    (this.geometry.boundingSphere ??= new Sphere(new Vector3(0, 0, (z0 + z1) / 2))).radius = Math.hypot(far, (z1 - z0) / 2);
   }
 }

@@ -1,5 +1,7 @@
 # Site tasarımı
 
+> Tarihsel tasarım notu. Güncel durum için README.md ve docs/gelistirme.md dosyalarına bak.
+
 **Amaç.** Atölyeyi tanıtan, puan, üyelik ve yorum bölümleri olan bir ana sayfa. Yayın GitHub Pages üzerinden, yalnızca sahibinin onayıyla.
 
 ## İncelenenler (22.12.2026)

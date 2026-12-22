@@ -49,7 +49,10 @@ const read = async (p) => (await fetch(`${FS}/${p}`, OWNER)).json(), write = (p,
   await p.getByRole('button', { name: 'Siteye dön' }).click(); await p.waitForFunction(() => location.hash === '');
 
   // Deleting the account needs the password and leaves nothing behind.
-  await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await fill('password', 'yanlis-sifre'); await submit(); await p.getByText('E-posta ya da şifre yanlış').waitFor(); await fill('password', 'uzun-sifre'); await submit(); await who('Giriş yap');
+  const spoke = (ago) => write(`users/${id}?updateMask.fieldPaths=last`, { last: { mapValue: { fields: { id: { stringValue: 'x' }, n: { integerValue: 1 }, at: { timestampValue: new Date(Date.now() - ago * 1000).toISOString() }, since: { timestampValue: new Date(Date.now() - ago * 1000).toISOString() } } } } });
+  await spoke(0);
+  await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await fill('password', 'yanlis-sifre'); await submit(); await p.getByText('E-posta ya da şifre yanlış').waitFor(); await fill('password', 'uzun-sifre'); await submit(); await p.getByText('Az önce yorum yazdın').waitFor(); assert.ok((await read(`users/${id}`)).fields);
+  await spoke(60); await submit(); await who('Giriş yap');
   assert.ok((await read(`users/${id}`)).error); assert.ok((await read('names/sofor')).error);
   assert.deepEqual(errs, []); console.log('LIVE OK'); await b.close(); srv.close();
 })().catch((e) => { console.error('LIVE FAILED', e.message.slice(0, 900)); process.exit(1); });

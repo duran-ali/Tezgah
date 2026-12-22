@@ -20,7 +20,7 @@ const UNITS: Record<Unit, { tab: string; one: string; to: string; ranges: number
 /** More columns than this cannot be told apart, so a longer range moves to the next unit. */
 const MOST = 92;
 const MEASURES: Record<Measure, { tile: (u: string) => string; chart: string; unit: string }> = {
-  users: { tile: (u) => `Kullanıcı, ${u} ortalaması`, chart: 'kullanıcı sayısı', unit: 'kullanıcı' },
+  users: { tile: (u) => `Kullanıcı, ${u} ortalama`, chart: 'kullanıcı sayısı', unit: 'kullanıcı' },
   visits: { tile: () => 'Ziyaret', chart: 'ziyaret sayısı', unit: 'ziyaret' },
   fresh: { tile: () => 'İlk kez gelen', chart: 'ilk kez gelen sayısı', unit: 'ilk kez gelen' },
   members: { tile: () => 'Yeni üye', chart: 'yeni üye sayısı', unit: 'yeni üye' },
@@ -36,7 +36,9 @@ type Tab = 'ozet' | 'yorumlar' | 'uyeler';
 /** The admin page: visits, comments, members. */
 export function panel(s: Session, leave: () => void): HTMLElement[] {
   const body = el('div.body'), tabs = el('div.tabs', { role: 'group', 'aria-label': 'Bölüm' });
-  const views: Record<Tab, [string, () => HTMLElement]> = { ozet: ['Özet', () => overview(s)], yorumlar: ['Yorumlar', () => comments(s)], uyeler: ['Üyeler', () => members(s)] };
+  // Read once for as long as the page is open: it costs hundreds of the free daily reads.
+  let once: Promise<Stats> | null = null; const stats = () => (once ??= s.backend.stats().catch((e: unknown) => { once = null; throw e; }));
+  const views: Record<Tab, [string, () => HTMLElement]> = { ozet: ['Özet', () => overview(stats)], yorumlar: ['Yorumlar', () => comments(s)], uyeler: ['Üyeler', () => members(s)] };
   const go = (t: Tab) => { for (const b of tabs.children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.tab === t)); body.replaceChildren(views[t][1]()); };
   tabs.append(...(Object.keys(views) as Tab[]).map((t) => el('button', { type: 'button', 'data-tab': t, onclick: () => go(t) }, views[t][0])));
   go('ozet');
@@ -44,9 +46,9 @@ export function panel(s: Session, leave: () => void): HTMLElement[] {
 }
 
 // ---------- overview ----------
-function overview(s: Session) {
+function overview(stats: () => Promise<Stats>) {
   const box = el('div.overview', {}, el('p.wait', {}, 'Sayılar yükleniyor'));
-  s.backend.stats().then((d) => box.replaceChildren(...report(d)), (e) => box.replaceChildren(el('p.error', { role: 'alert' }, explain(e).message)));
+  stats().then((d) => box.replaceChildren(...report(d)), (e) => box.replaceChildren(el('p.error', { role: 'alert' }, explain(e).message)));
   return box;
 }
 
@@ -60,7 +62,10 @@ function report(d: Stats): HTMLElement[] {
     draw();
   } });
   const from = el('input', { type: 'date', max: d.today, onchange: () => setOwn() }), to = el('input', { type: 'date', max: d.today, onchange: () => setOwn() });
-  const setOwn = () => { if (!from.value || !to.value) return; const [a, b] = [from.value, to.value].sort() as [string, string]; own = { from: a, to: b > d.today ? d.today : b }; draw(); };
+  const setOwn = () => {
+    if (from.value < '2000' || to.value < '2000') return; // a year that is still being typed
+    const [a, b] = [from.value, to.value].map((x) => (x > d.today ? d.today : x)).sort() as [string, string]; own = { from: a, to: b }; draw();
+  };
   const dates = el('div.dates', {}, el('label', {}, el('span', {}, 'Başlangıç'), from), el('label', {}, el('span', {}, 'Bitiş'), to));
   const tiles = el('div.tiles', { role: 'group', 'aria-label': 'Grafikte gösterilecek sayı' });
   const t1 = el('h3', {}), t2 = el('h3', {}), note = el('p.small'), few = el('p.small');
@@ -68,7 +73,7 @@ function report(d: Stats): HTMLElement[] {
   const rows = el('tbody'), head = el('tr');
 
   function draw() {
-    if (own) while (unit !== 'month' && buckets(d, unit, own.from, own.to).length > MOST) unit = unit === 'day' ? 'week' : 'month';
+    if (own) while (unit !== 'month' && buckets(d, unit, own.from < first && own.to >= first ? first : own.from, own.to).length > MOST) unit = unit === 'day' ? 'week' : 'month';
     const U = UNITS[unit], M = MEASURES[measure], begin = own ? own.from : step(d.today, unit, 1 - range), end = own ? own.to : d.today;
     const list = buckets(d, unit, begin < first && end >= first ? first : begin, end), up = changes(d, unit, list, measure), h = headlines(d, unit, list), done = list.filter((b) => !b.open).length;
 
@@ -136,7 +141,7 @@ function pages<T>(list: HTMLElement, size: number, none: string, load: (after?: 
 function comments(s: Session) {
   const list = el('ol.talk');
   const parts = pages<Comment>(list, PAGE, 'Henüz yorum yok.', (after) => s.backend.comments(after), (c) => {
-    const li = el('li', {}, el('p.by', {}, el('b', {}, c.username), el('span', {}, `${c.calibre ? `${c.calibre}, ` : ''}${DAY.format(c.at)}`)), el('p', {}, c.body), el('div.acts', {}, sure('Yorumu sil', 'Silmeyi onayla', async () => { await s.backend.removeComment(c.id); li.remove(); })));
+    const li = el('li', {}, el('p.by', {}, el('b', {}, c.username), el('span', {}, `${c.calibre ? `${c.calibre}, ` : ''}${DAY.format(c.at)}`)), el('p', {}, c.body), el('div.acts', {}, sure('Yorumu sil', 'Silmeyi onayla', async () => { await s.backend.removeComment(c.id); const near = (li.nextElementSibling ?? li.previousElementSibling)?.querySelector('button'); li.remove(); near?.focus(); })));
     return li;
   });
   return el('div', {}, el('h3', {}, 'Son yorumlar'), el('p.small', {}, 'Yazanın yeni yorum yapmasını Üyeler bölümünden engelleyebilirsin.'), list, ...parts);
@@ -144,7 +149,7 @@ function comments(s: Session) {
 function members(s: Session) {
   const list = el('tbody');
   const parts = pages<Member>(list, MEMBERS, 'Henüz üye yok.', (after) => s.backend.members(after), (m) => {
-    const act = el('td'), draw = () => act.replaceChildren(sure(m.blocked ? 'İzin ver' : 'Engelle', m.blocked ? 'İzni onayla' : 'Engeli onayla', async () => { await s.backend.block(m.id, !m.blocked); m.blocked = !m.blocked; draw(); }));
+    const act = el('td'), draw = () => act.replaceChildren(sure(m.blocked ? 'İzin ver' : 'Engelle', m.blocked ? 'İzni onayla' : 'Engeli onayla', async () => { await s.backend.block(m.id, !m.blocked); m.blocked = !m.blocked; draw(); act.querySelector('button')?.focus(); }));
     draw(); return el('tr', {}, el('th', { scope: 'row' }, m.username), el('td', {}, n(m.points)), el('td', {}, n(m.builds)), el('td', {}, SHORT.format(m.joined)), act);
   });
   return el('div', {}, el('h3', {}, 'Üyeler, en yeniden eskiye'), el('p.small', {}, 'Engellediğin üye yeni yorum yazamaz, puanları ve eski yorumları kalır.'), el('div.wide', {}, el('table.people', {}, el('thead', {}, el('tr', {}, ...['Ad', 'Puan', 'Mekanizma', 'Katılma', 'Yorum'].map((x) => el('th', { scope: 'col' }, x)))), list)), ...parts);

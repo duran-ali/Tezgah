@@ -60,7 +60,7 @@ export const c2893: CalibreSpec = {
   escape: { teeth: 20, radius: 3.5, span: 3.5 }, rollerRadius: 0.82,
   beatsPerHour: 28800, liftAngle: 51 * DEG, reserveHours: 42, jewels: 21,
   spring: { arborR: 1.5, drumR: 7.5 },
-  crown: ['wind', 'date', 'set'], automatic: true, hacking: true, gmt: true,
+  crown: ['wind', 'date', 'set'], automatic: true, hacking: 'balance', gmt: true,
   // Four fingers move the date; 24 / 14 * 42 / 27 * 9 star points make one turn of the corrector 24 hours.
   quick: { days: 4, hours: 24, idler: true },
   windParts: ['ratchet', 'crownWheel', 'crownIdler', 'ratchetIdler', 'click', 'barrelBridge', 'trainBridge'],

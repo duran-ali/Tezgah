@@ -1,7 +1,7 @@
 import { Group, InstancedMesh, Matrix4, Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import { DEG } from '../../sim/constants';
 import { circle, cut, rect, region, round, union, type Region } from '../../geo/poly';
-import { extrude } from '../../geo/solid';
+import { extrude, pack } from '../../geo/solid';
 import { slots, type Materials } from '../materials';
 
 export const LINKS = 24, PITCH = 5.1;
@@ -48,18 +48,19 @@ export class Bracelet {
     const pair = (x0: number, x1: number, [a, b]: readonly [number, number], r: number) => union(block(x0, x1, a, b, r), block(x0, x1, -b, -a, r));
     const brushed = slots(M.linkBrushed, M.linkBrushed, M.casePolished, M.casePolished), shiny = slots(M.casePolished), c = ROWS.centre[1], w = ROWS.outer[1];
     // The middle row sits half a link further on, as if riveted between the outer ones.
-    const rows: [BufferGeometry, Material[], number][] = [
+    const rows = ([
       [extrude(pair(-L / 2, L / 2, ROWS.outer, 0.35), -1.25, 1.25, { top: 0.32, bottom: 0.32 }), brushed, 0.5],
       [extrude(pair(-L / 2, L / 2, ROWS.bar, 0.3), -HALF, HALF, { top: 0.42, bottom: 0.42 }), shiny, 0.5],
       [extrude(block(-L / 2, L / 2, -c, c, 0.35), -1.3, 1.3, { top: 0.36, bottom: 0.36 }), brushed, 1],
-    ];
+    ] as [BufferGeometry, Material[], number][]).map(([geo, mat, at]) => [geo, pack(geo, mat), at] as const);
     // End links fill the space between the lugs and follow the case.
     const end = extrude(cut(round(rect(12, -w, START.x + 0.02, w), 0.3), circle(0, 0, 21.42, 220)), 0.55, 3.15, { top: 0.3, bottom: 0.3 });
     const tongue = extrude(block(START.x - 0.1, START.x + PITCH / 2 - GAP / 2, -c, c, 0.3), 0.75, 3.35, { top: 0.36, bottom: 0.36 });
+    const ends = pack(end, brushed), tongues = pack(tongue, brushed);
     for (const turn of [0, Math.PI]) {
       const side = new Group(), half = new Group(); side.rotation.z = turn; side.add(half); this.object.add(side); this.halves.push(half);
       for (const [geo, mat, at] of rows) { const mesh = new InstancedMesh(geo, mat, LINKS); mesh.frustumCulled = false; this.rows.push({ mesh, at }); half.add(mesh); }
-      half.add(new Mesh(end, brushed), new Mesh(tongue, brushed));
+      half.add(new Mesh(end, ends), new Mesh(tongue, tongues));
       for (const m of half.children) m.castShadow = m.receiveShadow = true;
     }
     this.pose(OPEN);

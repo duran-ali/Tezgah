@@ -1,5 +1,6 @@
 import { Box3, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from 'three';
 import type { Calibre, PartId } from '../sim/calibre';
+import { boxesOf } from './fuse';
 import type { PartModel } from './parts/common';
 
 /** Which face of the watch the parts leave through. The case stays behind. */
@@ -15,17 +16,18 @@ export const SCREW_LIFT = 4;
 /** Height of the case rim on either side of the movement's zero. */
 const RIM = 6.5;
 
-/** One box per mesh: a wheel on a long arbor should not claim the room of the whole arbor. */
+/** One box per solid: a wheel on a long arbor should not claim the room of the whole arbor. */
 function boxes(p: PartModel) {
   const out: Box3[] = [], screws = new Map(p.screws.map((s) => [s.object as Object3D, s.axis * SCREW_LIFT]));
   const walk = (o: Object3D, up: Matrix4, lift: number) => {
     const m = up.clone(), l = screws.get(o) ?? lift;
     if (o !== p.object) { o.updateMatrix(); m.multiply(o.matrix); }
     if (o instanceof Mesh && !(o instanceof InstancedMesh)) {
-      o.geometry.computeBoundingBox();
-      const b = o.geometry.boundingBox!.clone().applyMatrix4(m);
-      if (l > 0) b.max.z += l; else b.min.z += l;
-      out.push(b);
+      for (const own of boxesOf(o)) {
+        const b = own.clone().applyMatrix4(m);
+        if (l > 0) b.max.z += l; else b.min.z += l;
+        out.push(b);
+      }
     }
     for (const c of o.children) walk(c, m, l);
   };

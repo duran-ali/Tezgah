@@ -55,7 +55,7 @@ export const c7750: CalibreSpec = {
   escape: { teeth: 20, radius: 3.3, span: 3.5 }, rollerRadius: 0.8,
   beatsPerHour: 28800, liftAngle: 49 * DEG, reserveHours: 48, jewels: 25,
   spring: { arborR: 1.5, drumR: 7.9 },
-  crown: ['wind', 'date', 'set'], automatic: true, windsOneWay: -1, day: true, chronograph: true, hacking: true,
+  crown: ['wind', 'date', 'set'], automatic: true, windsOneWay: -1, day: true, chronograph: true, hacking: 'balance',
   setParts: ['jumper', 'settingWheel', 'cannon', 'minuteWheel', 'drivingPinion'],
   needs: {
     automatic: ['ratchet', 'rotor'], date: ['dateRing', 'dateWheel', 'dateJumper', 'dateCorrector'], day: ['dayDisc', 'dayWheel', 'dayJumper', 'dateCorrector'],

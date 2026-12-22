@@ -68,7 +68,7 @@ export class Home {
     ...TONE_IDS.map((t) => el('button', { type: 'button', 'data-tone': t, title: TONES[t].name, 'aria-label': `${TONES[t].name} kadran`, style: `--tone: ${TONES[t].css}`, onclick: () => { this.host.paint(t); this.painted(); } })));
   private painted() { const now = this.host.tone(this.host.current); for (const b of this.tones.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tone === now)); }
   private oldest: Comment | undefined;
-  private signedAs: string | null | undefined;
+  private signedAs: { who: string | null; sum: number } | undefined;
 
   constructor(private readonly host: Host, private readonly s: Session, private readonly account: Account) {
     const at = (id: string, label: string) => el('a', { href: `#${id}` }, label);
@@ -87,7 +87,7 @@ export class Home {
       el('section.film', {}, el('img', { src: escapement, alt: 'Palet çatalı ve kaçış çarkı, yakından', loading: 'lazy', width: 1600, height: 900 }),
         el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parçayı takmazsan arkasındakiler durur, eşapmanı takmazsan zemberek birkaç saniyede boşalır.'))),
       el('section', { id: 'ustalar' }, el('h2', {}, 'Kurdukça ustalaş'), el('div.two', {}, this.standing, this.masters)),
-      el('section', { id: 'yorumlar' }, el('h2', {}, 'Yorumlar'), el('div.two', {}, this.write, el('div', {}, this.list, this.more))),
+      el('section', { id: 'yorumlar' }, el('h2', {}, 'Yorumlar'), el('div.two', {}, this.write, el('div', {}, this.list, this.trouble, this.more))),
       el('footer', {}, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.')));
   }
 
@@ -124,9 +124,9 @@ export class Home {
         el('img', { src: PHOTO[c], alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
     }));
     this.drawStanding(); this.drawWrite();
-    const as = s.me ? `${s.me.id}:${total(s.me.builds)}` : null; // what the server knows, not what still waits here
-    if (this.near && this.signedAs !== undefined && this.signedAs !== as) { void this.loadMasters(); void this.loadComments(true); }
-    this.signedAs = as;
+    const who = s.me?.id ?? null, sum = s.me ? total(s.me.builds) : 0, was = this.signedAs; // what the server knows, not what still waits here
+    if (this.near && was && (was.who !== who || was.sum !== sum)) { void this.loadMasters(); if (was.who !== who) void this.loadComments(true); }
+    this.signedAs = { who, sum };
   }
   private part(q: string) { return this.poster.querySelector<HTMLElement>(q)!; }
   get textHeight() { return this.part('.pitch').offsetHeight + this.part('.picker').offsetHeight; }
@@ -178,13 +178,13 @@ export class Home {
       if (turn !== this.ranked) return; // a newer request is on its way
       this.masters.replaceChildren(el('h3', {}, 'En çok puan toplayanlar'), m.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Sıra'), el('th', { scope: 'col' }, 'Usta'), el('th', { scope: 'col' }, 'Mekanizma'), el('th', { scope: 'col' }, 'Puan'))),
         el('tbody', {}, ...m.map((x, i) => el('tr', { class: x.username === me ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, x.username), el('td', {}, String(x.builds)), el('td', {}, number(x.points)))))) : el('p', {}, 'Liste boş. İlk mekanizmayı bitiren en üste yazılır.'));
-    } catch (e) { this.masters.replaceChildren(el('p', {}, explain(e).message)); }
+    } catch (e) { if (turn === this.ranked) this.masters.replaceChildren(el('p', {}, explain(e).message)); }
   }
 
   // ---------- comments ----------
   private drawWrite() {
     const { s } = this;
-    if (s.backend.mode === 'off') { this.write.replaceChildren(el('p', {}, 'Yorumlar üyelikle birlikte açılacak.')); return; }
+    if (s.backend.mode === 'off') { this.write.replaceChildren(el('p', {}, s.backend.broken ? 'Yorumlara ulaşılamıyor. Bağlantını kontrol edip sayfayı yenile.' : 'Yorumlar üyelikle birlikte açılacak.')); return; }
     if (!s.me) {
       this.write.replaceChildren(el('p', {}, 'Kurduğun mekanizmayı anlat, takıldığın yeri sor.'),
         el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Kayıt ol ve yaz'), el('button.quiet', { type: 'button', onclick: () => this.account.open('in') }, 'Giriş yap')));
@@ -202,9 +202,10 @@ export class Home {
     } }, el('label', {}, el('span', {}, 'Konu'), about), el('label', {}, el('span', {}, 'Yorumun'), text, left), err, send));
   }
   private asked = 0;
+  private readonly trouble = el('p', { role: 'status' });
   private async loadComments(fresh: boolean) {
     if (this.s.backend.mode === 'off') return;
-    const mine = ++this.asked;
+    const mine = ++this.asked; this.more.disabled = true; this.trouble.textContent = '';
     try {
       const c = await this.s.backend.comments(fresh ? undefined : this.oldest);
       if (mine !== this.asked) return; // a newer request is on its way
@@ -212,7 +213,8 @@ export class Home {
       this.list.append(...c.map((x) => this.comment(x)));
       this.oldest = c.at(-1) ?? this.oldest; this.more.hidden = c.length < PAGE;
       if (!this.list.childElementCount) this.list.append(el('li.none', {}, 'Henüz yorum yok. İlk yorumu sen yaz.'));
-    } catch (e) { if (mine === this.asked && fresh) this.list.replaceChildren(el('li.none', {}, explain(e).message)); }
+    } catch (e) { if (mine !== this.asked) return; if (fresh) this.list.replaceChildren(el('li.none', {}, explain(e).message)); else this.trouble.textContent = explain(e).message; }
+    this.more.disabled = false;
   }
   private comment(c: Comment) {
     const { me, backend } = this.s, li = el('li', {}, el('p.by', {}, el('b', {}, c.username), el('span', {}, `${c.calibre ? `${c.calibre}, ` : ''}${day.format(c.at)}`)), el('p', {}, c.body));
@@ -220,7 +222,7 @@ export class Home {
       const b = el('button.link', { type: 'button', onclick: async () => {
         if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Silmeyi onayla'; return; }
         b.disabled = true;
-        try { await backend.removeComment(c.id); await this.loadComments(true); } catch (e) { b.disabled = false; b.textContent = explain(e).message; }
+        try { await backend.removeComment(c.id); await this.loadComments(true); this.write.querySelector('textarea')?.focus({ preventScroll: true }); } catch (e) { b.disabled = false; b.textContent = explain(e).message; }
       } }, 'Sil');
       li.append(b);
     }

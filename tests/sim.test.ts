@@ -306,3 +306,11 @@ describe('7750 day and winding', () => {
     expect(up).toBeGreaterThan(0.01); expect(idle).toBeLessThan(up * 0.05);
   });
 });
+
+it('reaches the wanted date late in the evening, while the hands already drag the ring', () => {
+  for (const id of ['2824-2', '2893-2', '7750'] as const) for (const clock of [22.7, 23.5, 23.99]) {
+    const m = new Movement(calibre(id)); m.caps = ALL_CAPS(m.cal); m.trainTime = clock * 3600; m.setCrown('date');
+    for (let i = 0; i < 2000 && m.date !== 22; i++) m.turnDate(0.066);
+    m.settleDate(); expect([id, clock, m.date]).toEqual([id, clock, 22]);
+  }
+});
