@@ -9,7 +9,8 @@ export const G = {
 export const BASE: Part[] = [
   { id: 'plate', ref: '1', name: 'Ana platin', en: 'Main plate', side: 'dial', group: G.body, requires: [],
     how: 'Platini boş kasanın içine, kurma mili yuvası saat 3 yönündeki deliğe gelecek şekilde yerleştir.',
-    why: 'Bütün millerin döndüğü yataklar buradadır. Gerçek atölyede mekanizma önce bir tutucuda kurulur, kasaya en son girer. Burada adımları kasada izleyebilmen için platinle başlıyoruz.' },
+    why: 'Bütün millerin döndüğü yataklar buradadır. Gerçek atölyede mekanizma önce bir tutucuda kurulur, kasaya en son girer. Burada adımları kasada izleyebilmen için platinle başlıyoruz.',
+    brief: 'Bütün parçalar buna bağlanır. Üzerindeki yakutlar millerin döndüğü yataklardır.' },
   { id: 'settingLever', ref: '2', name: 'Ayar kolu', en: 'Setting lever', side: 'dial', group: G.keyless, requires: ['plate'],
     how: 'Kolu, ucu kurma mili kanalına bakacak şekilde pimine oturt. Vidası birlikte sıkılır.',
     why: 'Kurma milinin oluğuna girer. Mili yerinde tutar ve tepeyi çektiğini mekanizmaya iletir.' },
@@ -27,7 +28,8 @@ export const BASE: Part[] = [
     why: 'Kayar pinyonu kurma ve ayar konumları arasında iter.' },
   { id: 'yokeSpring', ref: '7', name: 'Baskül yayı', en: 'Yoke spring', side: 'dial', group: G.keyless, requires: ['yoke'],
     how: 'U biçimli yayı, bir kolu basküle dayanacak şekilde yerleştir.',
-    why: 'Baskülü kurma pinyonuna doğru bastırır. Tepe itiliyken saat bu yüzden hep kurma konumundadır.' },
+    why: 'Baskülü kurma pinyonuna doğru bastırır. Tepe itiliyken saat bu yüzden hep kurma konumundadır.',
+    brief: 'Baskülü kurma pinyonuna doğru bastırır. Tepe itiliyken saat hep kurma konumunda kalır.' },
   { id: 'settingWheel', ref: '8', name: 'Ayar çarkı', en: 'Setting wheel', side: 'dial', group: G.keyless, requires: ['plate'],
     how: 'Çarkı kayar pinyonun hemen altındaki pime tak.',
     why: 'Tepe çekildiğinde kayar pinyonla birleşir.' },
@@ -55,7 +57,8 @@ export const BASE: Part[] = [
     why: 'Saatte tam bir tur atar. Yelkovanı taşıyan mil budur.' },
   { id: 'trainBridge', ref: '16', name: 'Çark köprüsü', en: 'Train wheel bridge', side: 'back', group: G.train, requires: ['escapeWheel', 'thirdWheel', 'fourthWheel', 'centreWheel'],
     how: 'Köprüyü kapat. Üç milin ucu da kendi yakutuna girmeli, sonra iki vida sıkılır.',
-    why: 'Millerin üst uçlarını tutar. Gerçek montajın en çok sabır isteyen anıdır.' },
+    why: 'Millerin üst uçlarını tutar. Gerçek montajın en çok sabır isteyen anıdır.',
+    brief: 'Çark millerinin üst uçlarını yakut yataklarda tutar.' },
 
   { id: 'barrel', ref: '17', name: 'Zemberek kovanı', en: 'Barrel', side: 'back', group: G.power, requires: ['centreWheel'],
     how: 'Boş kovanı büyük yuvaya yerleştir. Dişleri merkez pinyonuna geçer.',
@@ -65,7 +68,8 @@ export const BASE: Part[] = [
     why: 'Saatin tek enerji kaynağıdır. Tam kurulunca 46 saat yeter.' },
   { id: 'arbor', ref: '17', name: 'Kovan mili ve kapağı', en: 'Barrel arbor and cover', side: 'back', group: G.power, requires: ['mainspring'],
     how: 'Mili zembereğin ortasına geçir, kapak kovana otursun.',
-    why: 'Zemberek bu milin çevresine sarılır. Dış ucu kovanı, iç ucu mili tutar. ETA kovanı hazır kapalı verir, burada içini görmen için ayırdık.' },
+    why: 'Zemberek bu milin çevresine sarılır. Dış ucu kovanı, iç ucu mili tutar. ETA kovanı hazır kapalı verir, burada içini görmen için ayırdık.',
+    brief: 'Zemberek bu milin çevresine sarılır. Dış ucu kovanı, iç ucu mili tutar.' },
   { id: 'barrelBridge', ref: '18', name: 'Kovan köprüsü', en: 'Barrel bridge', side: 'back', group: G.power, requires: ['arbor', 'trainBridge', 'stem'],
     how: 'Büyük köprüyü kapat, üç vidası sıkılsın.',
     why: 'Kovanı ve merkez çarkını üstten tutar. Kurma çarkları bunun üzerinde döner.' },
@@ -77,10 +81,12 @@ export const BASE: Part[] = [
     why: 'Tırnağı cırcır çarkının dişlerine bastırır.' },
   { id: 'click', ref: '22', name: 'Tırnak', en: 'Click', side: 'back', group: G.power, requires: ['clickSpring'],
     how: 'Tırnağı yayın üzerine koy, vidasını sık.',
-    why: 'Çarkın yalnızca bir yöne dönmesine izin verir. O olmasa zemberek tepeyi bıraktığın an boşalırdı. Kurarken duyduğun ses budur.' },
+    why: 'Çarkın yalnızca bir yöne dönmesine izin verir. O olmasa zemberek tepeyi bıraktığın an boşalırdı. Kurarken duyduğun ses budur.',
+    brief: 'Cırcır çarkının yalnızca bir yöne dönmesine izin verir. Kurarken duyduğun ses budur.' },
   { id: 'ratchet', ref: '23', name: 'Cırcır çarkı', en: 'Ratchet wheel', side: 'back', group: G.power, requires: ['crownWheel', 'click'],
     how: 'Kare deliğini kovan miline geçir ve vidasını sık. Kurma zinciri tamamlanıyor.',
-    why: 'Kovan milini döndürüp zembereği sarar. Artık saati kurabilirsin.' },
+    why: 'Kovan milini döndürüp zembereği sarar. Artık saati kurabilirsin.',
+    brief: 'Kovan milini döndürüp zembereği sarar.' },
 
   { id: 'cannon', ref: '24', name: 'Kanon pinyonu', en: 'Cannon pinion', side: 'dial', group: G.keyless, requires: ['centreWheel', 'trainBridge', 'barrelBridge', 'minuteWheel', 'jumper'],
     how: 'Kadran tarafında, merkez miline bastırarak tak.',
@@ -90,13 +96,15 @@ export const BASE: Part[] = [
     why: 'Kaçış çarkını her vuruşta bir diş bırakır. "Tik" ve "tak" taşların dişleri yakalama sesidir.' },
   { id: 'palletBridge', ref: '26', name: 'Palet köprüsü', en: 'Pallet bridge', side: 'back', group: G.escapement, requires: ['pallet'],
     how: 'Köprüyü kapat, iki küçük vidası sıkılsın.',
-    why: 'Palet milini tutar. Bundan sonra kurulu zemberek çark dizisini gerer ama döndüremez.' },
+    why: 'Palet milini tutar. Bundan sonra kurulu zemberek çark dizisini gerer ama döndüremez.',
+    brief: 'Palet milini üstten tutar.' },
   { id: 'balance', ref: '27', name: 'Balans ve spiral', en: 'Balance with hairspring', side: 'back', group: G.escapement, requires: ['palletBridge', 'barrelBridge'],
     how: 'Balansı alt yatağına indir. Altındaki yakut pim çatalın arasına girmeli.',
     why: 'Saatin kalbidir. Spiral onu saniyede 5 kez aynı sürede geri getirir, zamanı bu düzen ölçer.' },
   { id: 'balanceBridge', ref: '28', name: 'Balans köprüsü', en: 'Balance bridge', side: 'back', group: G.escapement, requires: ['balance'],
     how: 'Köprüyü kapat ve vidasını sık. Spiralin dış ucu köprüye bağlanır.',
-    why: 'Üstündeki kol spiralin çalışan boyunu değiştirir, saat böyle ayarlanır. Saat artık yaşayabilir.' },
+    why: 'Üstündeki kol spiralin çalışan boyunu değiştirir, saat böyle ayarlanır. Saat artık yaşayabilir.',
+    brief: 'Balansı üstten tutar. Üstündeki kol spiralin çalışan boyunu değiştirir, saat böyle ayarlanır.' },
 
   { id: 'hourWheel', ref: '29', name: 'Saat çarkı', en: 'Hour wheel', side: 'dial', group: G.keyless, requires: ['cannon'],
     how: 'Kanon pinyonunun üzerine geçir. Dişleri dakika çarkının pinyonuna oturur.',
@@ -117,5 +125,5 @@ export const BASE: Part[] = [
 ];
 
 const BY_ID = Object.fromEntries(BASE.map((p) => [p.id, p])) as Partial<Record<PartId, Part>>;
-/** A base part with some fields replaced. */
-export const like = (id: PartId, change: Partial<Part> = {}): Part => ({ ...BY_ID[id]!, ...change });
+/** A base part with some fields replaced. A new `why` takes the old `brief` with it. */
+export const like = (id: PartId, change: Partial<Part> = {}): Part => ({ ...BY_ID[id]!, ...(change.why ? { brief: undefined } : {}), ...change });

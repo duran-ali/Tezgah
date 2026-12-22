@@ -7,7 +7,6 @@ import { lathe } from '../../geo/solid';
 import { slots } from '../materials';
 import { Part, UP, type Ctx } from './common';
 import { giltWheel, pinion, toothed } from './train';
-import * as OPEN from '../openwork';
 
 /** Self-winding device of the 2824-2, stacked on top of the train and barrel bridges. */
 const LOW: [number, number] = [3.76, 4.06];
@@ -21,7 +20,7 @@ export function autoBridge(x: Ctx) {
   const { M } = x, A = x.at('reduction'), B = x.at('reverser'), C = x.at('aux');
   const p = new Part('autoBridge', x, B, UP, 4);
   const axes = [A, B, C], fix: Vec2[] = [[-4.4, -9.0], [2.0, -7.6]];
-  const outline = x.open ? OPEN.autoBridge(x) : outlineOf([[-6.9, -4.6], [-3.4, -4.3], [-1.0, -4.9], [2.0, -5.0], [4.2, -3.1], [6.1, -3.5], [6.2, -5.7], [3.6, -7.0], [2.6, -8.9], [-1.2, -8.3], [-3.2, -10.2], [-5.6, -9.9], [-6.9, -7.4]], [1, 1.4, 1.4, 1.4, 0.8, 0.9, 1, 1.4, 0.8, 1.4, 0.8, 1, 1.2]);
+  const outline = outlineOf([[-6.9, -4.6], [-3.4, -4.3], [-1.0, -4.9], [2.0, -5.0], [4.2, -3.1], [6.1, -3.5], [6.2, -5.7], [3.6, -7.0], [2.6, -8.9], [-1.2, -8.3], [-3.2, -10.2], [-5.6, -9.9], [-6.9, -7.4]], [1, 1.4, 1.4, 1.4, 0.8, 0.9, 1, 1.4, 0.8, 1.4, 0.8, 1, 1.2]);
   p.solid(cut(outline, ...axes.map((a) => circle(...a, 0.6, 32)), ...fix.map((a) => circle(...a, 0.42, 20))), ...LOW, slots(M.perlage, M.rhodium, M.polished, M.rhodium), { top: 0.05 });
   for (const a of axes) p.jewel(a, LOW[0] + 0.04, LOW[1] - 0.02, 0.6, true, 0.13);
   for (const s of fix) p.screw(s, LOW[1], { r: 0.72, h: 0.26, slot: 0.11, shank: 0.5 });
@@ -74,14 +73,12 @@ export const auxReverser = (x: Ctx) => reversing(x, 'auxReverser', 'aux', 'auxLo
 export function autoFrame(x: Ctx) {
   const { M } = x, p = new Part('autoFrame', x, [-3, -4], UP, 5.4);
   const axes = [x.at('autoDriver'), x.at('reduction'), x.at('reverser'), x.at('aux')];
-  const outline = x.open ? OPEN.autoFrame(x) : union(outlineOf([[6.4, 7.8], [3.2, 9.2], [-1.0, 6.0], [-5.0, 2.2], [-9.4, 1.6], [-11.4, -2.4], [-9.6, -8.4], [-4.6, -10.8], [1.0, -12.6], [5.2, -10.2], [8.8, -6.6], [7.6, -2.6], [5.0, 0.4], [5.6, 4.4]], [1.4, 1.6, 3, 2, 2, 2.4, 2.4, 3, 1.8, 2.6, 2, 2, 2.4, 1.6]), disc(0, 0, DISH + 0.55));
+  const outline = union(outlineOf([[6.4, 7.8], [3.2, 9.2], [-1.0, 6.0], [-5.0, 2.2], [-9.4, 1.6], [-11.4, -2.4], [-9.6, -8.4], [-4.6, -10.8], [1.0, -12.6], [5.2, -10.2], [8.8, -6.6], [7.6, -2.6], [5.0, 0.4], [5.6, 4.4]], [1.4, 1.6, 3, 2, 2, 2.4, 2.4, 3, 1.8, 2.6, 2, 2, 2.4, 1.6]), disc(0, 0, DISH + 0.55));
   // Windows left around the bearings so the reversing wheels stay in sight.
-  const windows = x.open ? [] : axes.slice(1).map((a, i) => {
+  const windows = axes.slice(1).map((a, i) => {
     const out = Math.atan2(a[1], a[0]), wide = i === 0 ? 0.95 : 1.05;
     return region([...arc(...a, 2.35, out - wide, out + wide, 18), ...arc(...a, 1.15, out + wide, out - wide, 14)]);
   });
-  // An openworked frame shows the seconds wheel through its floor.
-  const floor = x.open ? spokeWindows(3, 1.35, DISH - 0.45, 0.5, 0.3, 0.5) : [];
   const wells = axes.slice(2).map((a) => disc(...a, x.pitch('reverserUp') + 0.32));
   const S = slots(M.stripes, M.rhodium, M.polished, M.rhodium);
   const bores = [...axes.map((a) => circle(...a, 0.66, 32)), ...FRAME_SCREWS.map((s) => circle(...s, 0.5, 20))];
@@ -89,7 +86,7 @@ export function autoFrame(x: Ctx) {
   p.solid(cut(outline, circle(0, 0, DISH, 120), ...axes.map((a) => circle(...a, 0.86, 36)), ...FRAME_SCREWS.map((s) => circle(...s, 1.12, 40)), ...windows), FRAME[1] - 0.21, FRAME[1], S, { top: 0.09 });
   // Sunk centre that carries the ball bearing; open towards the two reversing wheels.
   p.solid(cut(disc(0, 0, DISH + 0.28, 120), circle(0, 0, DISH, 120), ...wells), 4.5, FRAME[0] + 0.01, slots(M.rhodium), { top: 0 });
-  p.solid(cut(disc(0, 0, DISH + 0.28, 120), circle(0, 0, 0.7, 40), ...wells, ...floor), 4.5, 4.74, slots(M.perlage, M.rhodium, M.polished, M.rhodium), { top: 0 });
+  p.solid(cut(disc(0, 0, DISH + 0.28, 120), circle(0, 0, 0.7, 40), ...wells), 4.5, 4.74, slots(M.perlage, M.rhodium, M.polished, M.rhodium), { top: 0 });
   p.turn([[0.95, 4.7], [0.95, 4.84]], M.steelPolished, undefined, 0.03);
   for (const a of axes) p.jewel(a, FRAME[1] - 0.36, FRAME[1] - 0.1, 0.66, true, 0.13);
   // Feet down to the bridges underneath.
@@ -108,11 +105,11 @@ export function rotor(x: Ctx) {
   // Gear under the hub, inside the frame's dish.
   p.solid(cut(wheelTeeth(x.teeth('rotor'), x.pitch('rotor'), x.phase('rotor')), circle(0, 0, 1.0, 40)), 4.9, 5.22, giltWheel(M, 3.3), { top: 0.03, bottom: 0.03 }, g);
   p.solid(cut(circle(0, 0, 2.2, 60), circle(0, 0, 1.0, 40)), 5.2, 5.72, slots(M.steelPolished), { top: 0 }, g);
-  const web = cut(union(fan(0.5, 13.6, half), disc(0, 0, x.open ? 2.7 : 3.7)), circle(0, 0, 1.55, 48), ...(x.open ? OPEN.rotorWindows() : [-1, 1].flatMap((s) => {
+  const web = cut(union(fan(0.5, 13.6, half), disc(0, 0, 3.7)), circle(0, 0, 1.55, 48), ...[-1, 1].flatMap((s) => {
     const a = (d: number) => Math.PI + s * d * DEG;
     const w: Ring = s > 0 ? [...arc(0, 0, 11.9, a(9), a(80), 40), ...arc(0, 0, 5.4, a(74), a(14), 24)] : [...arc(0, 0, 11.9, a(80), a(9), 40), ...arc(0, 0, 5.4, a(14), a(74), 24)];
     return [round(w, 0.01, 1)];
-  })));
+  }));
   p.solid(web, 5.7, 5.95, slots(M.stripes, M.rhodium, M.polished, M.rhodium), { top: 0.08, bottom: 0.05 }, g);
   // Heavy rim of tungsten alloy.
   p.solid(region(fan(13.3, 16.5, half)), 5.1, 6.15, slots(M.steelGrained(16.5), M.darkSteel, M.polished, M.darkSteel), { top: 0.14, bottom: 0.1 }, g);

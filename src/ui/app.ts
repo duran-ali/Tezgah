@@ -1,6 +1,8 @@
 import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
 import { Sound } from '../audio';
-import { Film, RESTING } from '../render/film';
+import type { Hit } from '../render/explode';
+import { Showcase } from '../render/showcase';
+import { Bubble, type Words } from './bubble';
 import { glide } from './glide';
 import { upright } from './screen';
 import { createMaterials } from '../render/materials';
@@ -33,6 +35,12 @@ const store = {
 /** A movement counts as finished once it has run this long, complete and wound. */
 const PROOF = 3;
 const CROWN: Record<CrownPosition, string> = { wind: 'Tepe içeride', date: 'Tarih kademesi', set: 'Saat ayarı' };
+/** Movements that can be taken apart in the air, and the one on the welcome screen. */
+const EXPANDS: readonly CalibreId[] = ['6497-1'], WELCOME: CalibreId = '6497-1';
+const BODY: Record<'case' | 'bracelet', Words> = {
+  case: { name: 'Kasa', en: 'Case', text: 'Mekanizmayı tutar ve korur. Bezel önden, cam kapak arkadan bunun üzerine oturur.' },
+  bracelet: { name: 'Bilezik', en: 'Bracelet', text: 'Baklaları birbirine göre döner, bu yüzden bileğin çevresine sarılır.' },
+};
 const number = (n: number) => n.toLocaleString('tr-TR');
 
 export class App implements Host {
@@ -40,11 +48,12 @@ export class App implements Host {
   private account!: Account;
   private admin!: Admin;
   private home!: Home;
-  private film!: Film;
-  /** What the canvas shows on the front page: the welcome film, the poster below it, or nothing further down. */
-  private scene: 'film' | 'poster' | 'none' = 'poster';
+  private showcase!: Showcase;
+  private bubble!: Bubble;
+  /** What the canvas shows on the front page: the welcome watch, the poster below it, or nothing further down. */
+  private scene: 'welcome' | 'poster' | 'none' = 'poster';
   private readonly moves = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  /** A film that stands still is drawn only when something changed. */
+  /** Without motion the welcome watch is drawn only when something changed. */
   private stale = true;
   /** Seconds the finished watch has run in this visit, and what that earned. */
   private proof = 0;
@@ -86,7 +95,7 @@ export class App implements Host {
   private readonly dateLabel = el('dt', {}, 'Tarih');
   private readonly title = el('span.model');
   private readonly meters = el('section.meters', { 'aria-label': 'Mekanizma durumu' });
-  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now', HTMLButtonElement>;
+  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now' | 'expand', HTMLButtonElement>;
   private tools!: HTMLElement;
   private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement; private rowDate!: HTMLElement; private rowCrown!: HTMLElement;
   private crownButtons = new Map<CrownPosition, HTMLButtonElement>();
@@ -118,8 +127,9 @@ export class App implements Host {
     const last = store.get(LAST) as CalibreId;
     await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k * 0.8})`; });
     await pause();
-    this.film = new Film(this.M); this.film.watch.root.visible = false; this.stage.scene.add(this.film.watch.root);
-    if (!this.moves) this.film.time = RESTING;
+    this.showcase = new Showcase(this.M, WELCOME); this.showcase.watch.root.visible = false; this.stage.scene.add(this.showcase.watch.root);
+    this.bubble = new Bubble(this.stageBox, () => this.ask(null)); this.gestures();
+    this.expandWelcome(true, !this.moves);
     bar.style.transform = 'scaleX(1)'; await pause();
     this.showMenu(); this.watch.snap(); this.stage.settle();
     load.remove();
@@ -129,7 +139,7 @@ export class App implements Host {
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
     this.stage.renderer.domElement.addEventListener('webglcontextlost', () => this.recover());
     if (this.moves) glide(() => this.inMenu && !this.switching && !this.admin.open, () => this.home.welcome.offsetHeight);
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
+    addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (this.drag) this.endDrag(false); else this.ask(null); });
   }
 
   /** Phones may take the graphics memory back while the page is in the background. Everything is saved, so start again. */
@@ -183,6 +193,7 @@ export class App implements Host {
     this.b = {
       flip: btn('Saati çevir', () => this.flip()),
       glass: btn('Köprüleri saydamlaştır', () => { this.glass = !this.glass; this.watch.setGlass(this.glass); this.refresh(); }),
+      expand: btn('Genişlet', () => this.expandBench(!this.watch.expanded)),
       sound: btn('Ses', () => { this.sound.enabled = !this.sound.enabled; this.sound.wake(); this.refresh(); }),
       wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
       release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
@@ -203,7 +214,7 @@ export class App implements Host {
     this.rowCrown = el('div.row', { role: 'group', 'aria-label': 'Tepenin konumu' }, ...this.crownButtons.values());
     this.rowDate = el('div.row', {}, this.b.date, this.b.today);
     this.rowSet = el('div.row', {}, this.b.back, this.b.fwd, this.b.now);
-    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.glass, this.b.sound)));
+    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.expand, this.b.glass, this.b.sound)));
 
     this.meters.append(this.stateText,
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
@@ -248,6 +259,7 @@ export class App implements Host {
     this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = false;
     this.watch.setGlass(false);
     this.watch.clear(); for (const p of this.cal.parts) this.watch.show(p.id);
+    this.leaveApart();
     // The poster watch runs and shows the visitor's own time and date.
     const n = new Date(), d = this.demo;
     d.reset(); d.caps = ALL_CAPS(this.cal); d.wind = this.cal.windTurns * 0.9;
@@ -276,9 +288,10 @@ export class App implements Host {
     this.stage.look(pos, target);
   }
   /** Moves the one canvas between the two screens of the front page and leaves a picture where it was. */
-  private setScene(to: 'film' | 'poster' | 'none') {
+  private setScene(to: 'welcome' | 'poster' | 'none') {
     const { stage, home } = this, was = this.scene;
     if (to === was) return;
+    this.ask(null);
     if (was !== 'none') {
       if (was === 'poster') this.stage.settle();
       stage.render(0);
@@ -286,11 +299,11 @@ export class App implements Host {
     }
     this.scene = to; this.stale = true;
     if (to === 'none') return;
-    const film = to === 'film';
-    document.documentElement.classList.toggle('filming', film);
-    this.film.watch.root.visible = film; this.watch.root.visible = !film;
-    stage.film = film;
-    if (!film) { stage.poster = true; this.fitPoster(); stage.settle(); }
+    const up = to === 'welcome';
+    document.documentElement.classList.toggle('welcoming', up);
+    this.showcase.watch.root.visible = up; this.watch.root.visible = !up;
+    stage.floating = up;
+    if (!up) { stage.poster = true; this.fitPoster(); stage.settle(); }
   }
   async pick(id: CalibreId) {
     if (this.switching || id === this.cal.id) return;
@@ -320,11 +333,79 @@ export class App implements Host {
     this.watch.setGlass(this.glass);
     this.worn = !this.assembly.next; this.watch.wear(this.worn ? 'bench' : null);
     this.message = ''; this.stateNote = ''; this.focusPart = null;
-    this.framing(); this.rebuildTray(); this.toStep();
+    this.leaveApart(); this.framing(); this.rebuildTray(); this.toStep();
+  }
+
+  // ---------- taken apart ----------
+  private expandWelcome(on: boolean, atOnce = !this.moves) { this.ask(null); this.showcase.watch.expand(on, atOnce); this.home.expanded(on); this.stale = true; }
+  /** The buttons of the welcome screen. */
+  expandHero() { this.expandWelcome(!this.showcase.watch.expanded); }
+  zoomHero(f: number) { this.showcase.closer(f); this.stale = true; }
+  private expandBench(on: boolean) {
+    this.ask(null); this.watch.expand(on, !this.moves); this.stage.tall = on;
+    this.refresh(); // the controls make room first
+    if (on) {
+      // Seen from 30 degrees above, the whole column between the case and the last part.
+      const [a, b] = this.watch.span, high = b - a - 6, d = (high * 0.87 + 40) / (2 * Math.tan((this.stage.camera.fov * Math.PI) / 360) * 0.8), up = Math.PI / 6;
+      this.stage.look(new Vector3(d * Math.cos(up) * 0.5, high * 0.5 + d * Math.sin(up), d * Math.cos(up) * 0.866), new Vector3(0, high * 0.5, 0));
+    } else if (!this.inMenu) this.stage.look(new Vector3(0, 112, 70));
+  }
+  private leaveApart() {
+    if (!this.watch.expanded) return;
+    this.ask(null); this.watch.expand(false, !this.moves); this.stage.tall = false; this.refresh();
+  }
+  /** Names a part in a bubble and lights it up; null closes the bubble. */
+  private ask(hit: Hit | null) {
+    if (!this.bubble || (!hit && !this.bubble.id)) return;
+    const w = this.scene === 'welcome' && this.inMenu ? this.showcase.watch : this.watch;
+    this.showcase.watch.mark(null); this.watch.mark(null); this.stale = true;
+    if (!hit) { this.bubble.hide(); return; }
+    const { id } = hit, p = id === 'case' || id === 'bracelet' ? null : w.cal.info(id);
+    w.mark(hit.object); this.home.hinted();
+    this.bubble.show(hit, p ? { name: p.name, en: p.en, text: p.brief ?? p.why } : BODY[id as keyof typeof BODY], w === this.watch ? this.stageBox : this.home.welcome);
+  }
+  /** Fingers and mouse on the picture: turning and zooming the welcome watch, and asking about a part. */
+  private gestures() {
+    const c = this.stage.renderer.domElement, down = new Map<number, { x: number; y: number }>();
+    let moved = 0, gap = 0, last = 0;
+    const hero = () => this.inMenu && this.scene === 'welcome';
+    const spread = () => { const [a, b] = [...down.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    c.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      if (!down.size) moved = 0;
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY }); gap = spread(); last = e.timeStamp;
+      if (hero()) { c.setPointerCapture(e.pointerId); this.showcase.hold(); }
+    });
+    c.addEventListener('pointermove', (e) => {
+      const at = down.get(e.pointerId); if (!at) return;
+      const dx = e.clientX - at.x, dy = e.clientY - at.y; moved += Math.hypot(dx, dy); at.x = e.clientX; at.y = e.clientY;
+      if (!hero() || moved < 5) return;
+      this.stale = true;
+      if (down.size > 1) { const g = spread(); if (gap) this.showcase.closer(g / gap); gap = g; moved = 99; } else this.showcase.drag(dx, dy, (e.timeStamp - last) / 1000);
+      last = e.timeStamp;
+    });
+    const end = (tap: boolean) => (e: PointerEvent) => {
+      if (!down.delete(e.pointerId) || down.size) return;
+      if (hero() && e.timeStamp - last > 80) this.showcase.hold(); // held still before letting go
+      if (tap && moved < 8) this.touch(e);
+    };
+    c.addEventListener('pointerup', end(true)); c.addEventListener('pointercancel', end(false));
+    c.addEventListener('wheel', (e) => { if (hero() && e.ctrlKey) { e.preventDefault(); this.zoomHero(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
+  }
+  /** Finds the part under a tap. A finger is thicker than a balance staff, so the surroundings count as well. */
+  private touch(e: PointerEvent) {
+    const hero = this.inMenu && this.scene === 'welcome', watch = hero ? this.showcase.watch : this.watch;
+    if (!hero && (this.inMenu || !watch.expanded)) return;
+    const box = this.stage.renderer.domElement.getBoundingClientRect();
+    const at = (dx: number, dy: number) => watch.hit(new Vector2(((e.clientX + dx - box.left) / box.width) * 2 - 1, -((e.clientY + dy - box.top) / box.height) * 2 + 1), this.stage.camera);
+    let hit = at(0, 0);
+    for (const r of e.pointerType === 'mouse' ? [4] : [7, 14]) for (let i = 0; i < 8 && !hit; i++) hit = at(r * Math.cos((i * TAU) / 8), r * Math.sin((i * TAU) / 8));
+    this.ask(hit && hit.id === this.bubble.id ? null : hit);
   }
 
   // ---------- steps ----------
   private rebuildTray() {
+    this.b.expand.hidden = !EXPANDS.includes(this.cal.id) || !this.assembly.installed.size;
     this.partsBox.replaceChildren();
     let group = '', grid: HTMLElement | null = null;
     for (const p of this.cal.parts) {
@@ -344,6 +425,7 @@ export class App implements Host {
     else { this.watch.turnTo('dial'); this.stage.look(new Vector3(0, 108, 68)); }
   }
   private view(id: PartId) {
+    this.leaveApart();
     const p = this.cal.info(id), m = this.watch.parts.get(id)!;
     this.watch.turnTo(p.side);
     // Movement (x, y) lies on the bench as (z, x); turning the watch over mirrors z.
@@ -353,14 +435,14 @@ export class App implements Host {
     this.stage.look(new Vector3(at.x, 112 * d, at.z + 70 * d), at);
   }
   flip() {
-    if (!this.watch.turning) { this.watch.turnTo(this.watch.side === 'back' ? 'dial' : 'back'); if (!this.inMenu) this.stage.look(new Vector3(0, 112, 70)); }
+    if (!this.watch.turning) { this.ask(null); this.watch.turnTo(this.watch.side === 'back' ? 'dial' : 'back'); if (!this.inMenu && !this.watch.expanded) this.stage.look(new Vector3(0, 112, 70)); }
     return this.watch.side;
   }
 
   private tryPlace(id: PartId, byHand: boolean) {
     const r = this.assembly.check(id);
     if (!r.ok) { this.message = r.reason; this.sound.refuse(); this.watch.hide(id); this.focusPart = id; this.milestone = null; this.refresh(); return; }
-    this.sound.wake();
+    this.sound.wake(); this.leaveApart();
     this.message = ''; this.stateNote = '';
     this.watch.turnTo(this.cal.info(id).side);
     this.assembly.install(id);
@@ -384,7 +466,7 @@ export class App implements Host {
     if (!d || e.pointerId !== d.pointer) return;
     if (!d.live) {
       if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 7) return;
-      d.live = true; d.card.classList.add('held'); document.body.style.cursor = 'grabbing';
+      d.live = true; this.leaveApart(); d.card.classList.add('held'); document.body.style.cursor = 'grabbing';
       this.message = ''; this.milestone = null; this.focusPart = d.id; this.refresh(); this.watch.turnTo(this.cal.info(d.id).side);
       const m = this.watch.parts.get(d.id)!;
       const s = Math.min(19, Math.max(2.2, this.sizes.get(d.id)! / 2 + 0.6));
@@ -488,6 +570,7 @@ export class App implements Host {
     this.guide.replaceChildren(...kids);
 
     b.glass.setAttribute('aria-pressed', String(this.glass)); b.sound.setAttribute('aria-pressed', String(this.sound.enabled));
+    b.expand.textContent = this.watch.expanded ? 'Topla' : 'Genişlet'; b.expand.setAttribute('aria-pressed', String(this.watch.expanded));
     b.sound.textContent = this.sound.enabled ? 'Ses açık' : 'Ses kapalı';
     this.rowRun.hidden = !m.caps.canWind;
     b.wind.hidden = b.run.hidden = b.release.hidden = !m.caps.canWind;
@@ -498,6 +581,8 @@ export class App implements Host {
     this.rowSet.hidden = !m.stemOut;
     this.rowSpeed.hidden = m.caps.mode !== 'ticking';
     this.speedButtons.forEach((s, i) => s.setAttribute('aria-pressed', String(m.speed === [0.04, 1, 60, 600][i])));
+    if (this.watch.expanded) for (const r of [this.rowRun, this.rowCrown, this.rowDate, this.rowSet, this.rowSpeed]) r.hidden = true;
+    b.glass.hidden = this.watch.expanded;
     this.meters.hidden = !m.caps.canWind;
     if (!this.inMenu) this.stage.covered = this.tools.offsetHeight;
     this.readouts();
@@ -552,15 +637,15 @@ export class App implements Host {
     const was = m.running;
     if (this.inMenu && !this.switching) {
       const y = scrollY, h = this.stageBox.clientHeight;
-      this.setScene(y < h / 2 ? 'film' : y < h * 2 ? 'poster' : 'none');
+      this.setScene(y < h / 2 ? 'welcome' : y < h * 2 ? 'poster' : 'none');
     }
-    // The film runs while the welcome fills the screen. Scrolling on stops it, scrolling back lets it go on.
+    // The welcome watch runs while it fills the screen. Scrolling on stops it, scrolling back lets it go on.
     const rolling = this.moves && scrollY < 4;
-    if (this.admin.open || this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
-    if (this.inMenu && this.scene === 'film') {
+    if (this.admin.open || this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'welcome' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
+    if (this.inMenu && this.scene === 'welcome') {
       this.stale = false;
-      this.film.step(rolling ? dt : 0, this.stage, !upright()); this.home.caption(this.moves ? this.film.detail : null);
-      this.stage.render(real); requestAnimationFrame(this.frame);
+      this.showcase.step(rolling ? dt : 0, this.stage, !upright());
+      this.stage.render(real); this.bubble.follow(this.stage.camera, 60); requestAnimationFrame(this.frame);
       return;
     }
     if (this.inMenu) this.demo.wind = this.cal.windTurns * 0.9; else this.stepSetting(dt);
@@ -571,9 +656,9 @@ export class App implements Host {
       this.watchProof(dt); this.readouts();
     }
     if (this.marker.visible) (this.marker.material as MeshBasicMaterial).opacity = this.drag?.snapped ? 1 : 0.55 + 0.3 * Math.sin(t / 180);
-    this.stage.render(real);
+    this.stage.render(real); this.bubble.follow(this.stage.camera);
     requestAnimationFrame(this.frame);
   };
   /** For automated checks. */
-  get debug() { return { film: this.film, session: this.session, movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
+  get debug() { return { showcase: this.showcase, bubble: this.bubble, session: this.session, movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
 }

@@ -22,15 +22,19 @@ export interface Host {
   pick(id: CalibreId): Promise<void>;
   enter(fresh: boolean): void;
   flip(): 'back' | 'dial';
+  /** Takes the watch on the welcome screen apart, or puts it together. */
+  expandHero(): void;
+  zoomHero(f: number): void;
 }
 
-/** The front page: the welcome film, a poster for the chosen movement, then the catalogue, points, comments and the counter. */
+/** The front page: the welcome watch, a poster for the chosen movement, then the catalogue, points, comments and the counter. */
 export class Home {
   readonly numeral = el('p.numeral', { 'aria-hidden': 'true' });
   /** Pictures left behind while the one live canvas is on the other screen. */
-  readonly stills = { film: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
+  readonly stills = { welcome: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
   readonly welcome = el('section.welcome', { 'aria-label': 'Karşılama' });
-  private readonly detail = el('p.detail', { 'aria-hidden': 'true' });
+  private readonly hint = el('p.hint.on', {}, 'Bir parçaya dokun, adını ve görevini öğren. Sürükleyince saat döner.');
+  private readonly expand = el('button.quiet', { type: 'button', onclick: () => this.host.expandHero() }, 'Genişlet');
   readonly poster = el('section.poster', { id: 'sec', 'aria-label': 'Seçili mekanizma' });
   readonly page = el('div.page');
   private readonly who = el('button.who', { type: 'button', onclick: () => this.account.open() });
@@ -46,12 +50,14 @@ export class Home {
 
   constructor(private readonly host: Host, private readonly s: Session, private readonly account: Account) {
     const at = (id: string, label: string) => el('a', { href: `#${id}` }, label);
+    const zoom = (label: string, sign: string, f: number) => el('button.quiet', { type: 'button', 'aria-label': label, onclick: () => host.zoomHero(f) }, sign);
     const head = el('header.top', {}, el('strong', {}, 'Saat Atölyesi'),
       el('nav', { 'aria-label': 'Sayfa' }, at('mekanizmalar', 'Mekanizmalar'), at('ustalar', 'Puanlar'), at('yorumlar', 'Yorumlar')), this.who);
-    this.welcome.append(this.stills.film, el('div.shade'), el('div.front', {}, head,
+    this.welcome.append(this.stills.welcome, el('div.shade'), el('div.front', {}, head,
       el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
-        el('p.sr', {}, 'Arka planda bir otomatik saat kendi ekseninde dönüyor. Önde kadranı, arkada cam kapağın altında çalışan mekanizması görünüyor.'),
-        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'))), this.detail));
+        el('p.sr', {}, 'Arka planda bir 6497-1, havada parçalarına ayrılmış halde çalışıyor.'),
+        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.expand,
+          el('div.zoom', { role: 'group', 'aria-label': 'Yakınlık' }, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
       s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
@@ -99,11 +105,9 @@ export class Home {
     this.signedAs = as;
   }
   get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
-  /** Names the part the film is showing. The words stay while they fade out. */
-  caption(d: { name: string; text: string } | null) {
-    this.detail.classList.toggle('on', !!d);
-    if (d && this.detail.dataset.name !== d.name) { this.detail.dataset.name = d.name; this.detail.replaceChildren(el('b', {}, d.name), d.text); }
-  }
+  expanded(on: boolean) { this.expand.textContent = on ? 'Topla' : 'Genişlet'; }
+  /** Once a part has been asked about, the hint has done its work. */
+  hinted() { this.hint.classList.remove('on'); }
   /** The poster always opens on the dial. */
   reset() { this.side = 'dial'; }
   private get turnLabel() { return this.side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }

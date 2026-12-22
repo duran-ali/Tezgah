@@ -1,6 +1,7 @@
-import { Group, Mesh, Vector3, type Material, type MeshPhysicalMaterial } from 'three';
+import { Color, Group, Mesh, Raycaster, Vector2, Vector3, type Camera, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import type { Calibre, PartId } from '../sim/calibre';
 import type { Movement } from '../sim/movement';
+import { SCREW_LIFT, progress, reachOf, spread, type Hit, type Place } from './explode';
 import type { Materials } from './materials';
 import { build } from './parts';
 import { caseMiddle } from './parts/body';
@@ -31,17 +32,18 @@ export class Watch {
   onScrew: (() => void) | null = null;
 
   readonly bracelet: Bracelet;
+  private readonly middle: Group;
   private lie: { dial: Bend; back: Bend } | null = null;
   private arriving = 1;
   private readonly x: Ctx;
 
-  constructor(readonly M: Materials, readonly cal: Calibre, open = false) {
-    this.x = new Ctx(cal, M, open);
+  constructor(readonly M: Materials, readonly cal: Calibre) {
+    this.x = new Ctx(cal, M);
     // Movement axes to world: crown (+y) to the right, 12 o'clock (+x) towards the viewer, bridges (+z) up.
     this.frame.matrixAutoUpdate = false;
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
     this.root.add(this.frame);
-    this.frame.add(caseMiddle(this.x).object);
+    this.middle = caseMiddle(this.x).object; this.frame.add(this.middle);
     this.bracelet = new Bracelet(M); this.bracelet.object.visible = false; this.frame.add(this.bracelet.object);
     this.root.rotation.x = Math.PI;
   }
@@ -59,13 +61,15 @@ export class Watch {
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
 
   /** Which side is up (or turning up). */
-  get side() { return this.flipTo === 0 ? 'back' : 'dial'; }
+  get side() { return (this.waiting ?? this.flipTo) === 0 ? 'back' : 'dial'; }
   get turning() { return this.flipT < 1; }
   /** Finishes a turn at once. */
   snap() { this.flipT = 1; this.root.rotation.x = Math.PI * this.flipTo; this.root.position.y = 0; this.drape(); }
   turnTo(side: 'back' | 'dial') {
     const to = side === 'back' ? 0 : 1;
-    if (to === this.flipTo) return;
+    if (to === (this.waiting ?? this.flipTo)) return;
+    // Taken apart, the watch closes first, turns, and opens towards the new side.
+    if (this.apart > 0) { this.waiting = to; this.wide = false; return; }
     this.flipFrom = this.root.rotation.x / Math.PI; this.flipTo = to; this.flipT = 0;
   }
 
@@ -85,16 +89,82 @@ export class Watch {
   }
   get busy() { return this.placing.length > 0 || this.turning; }
 
+  // ---------- taken apart ----------
+  private apart = 0;
+  private wide = false;
+  private waiting: 0 | 1 | null = null;
+  private places = new Map<PartId, Place>();
+  /** Lets every part float clear of the next one, or puts them back. */
+  expand(on: boolean, atOnce = false) {
+    this.waiting = null;
+    if (on && !this.apart) this.places = spread(this.cal, this.parts, this.shown, this.side);
+    this.wide = on; if (atOnce) { this.apart = on ? 1 : 0; this.arrange(); }
+  }
+  /** Puts the parts at one moment of the way, for still pictures. */
+  at(k: number) { this.apart = k; this.arrange(); }
+  get expanded() { return this.wide || this.waiting !== null; }
+  get moving() { return this.apart !== (this.wide ? 1 : 0) || this.waiting !== null; }
+  /** 0 closed, 1 apart, eased. */
+  get openness() { return progress(this.apart, 1); }
+  /** From the case to the last floating part, millimetres, in the direction of the bridges. */
+  get span(): [number, number] { const z = [...this.places.values()].map((p) => p.z); return [Math.min(-7, ...z) - 3, Math.max(7, ...z) + 3]; }
+  private arrange() {
+    const far = reachOf(this.places);
+    for (const [id, p] of this.places) {
+      if (!this.shown.has(id) || this.placing.some((q) => q.part.id === id)) continue;
+      const part = this.parts.get(id)!, t = id === 'stem' ? progress(Math.min(1, this.apart * 2.5), 1) : progress(this.apart, Math.abs(p.z) / far);
+      part.object.position.set(0, p.y * t, p.z * t);
+      for (const s of part.screws) s.object.position.z = s.axis * SCREW_LIFT * (p.z ? t : 0);
+    }
+  }
+  private stepApart(dt: number) {
+    if (this.wide ? this.apart < 1 : this.apart > 0) { this.apart = Math.min(1, Math.max(0, this.apart + (this.wide ? dt / 2.6 : -dt / 1.5))); this.arrange(); }
+    if (this.waiting === null || this.apart > 0) return;
+    if (this.flipTo !== this.waiting) { const to = this.waiting; this.waiting = null; this.turnTo(to ? 'dial' : 'back'); this.waiting = to; } else if (!this.turning) this.expand(true);
+  }
+
+  private readonly ray = new Raycaster();
+  /** The part under a point of the picture (-1…1). What stands behind clear glass counts before the glass. */
+  hit(at: Vector2, camera: Camera): Hit | null {
+    this.root.updateMatrixWorld(true); this.ray.setFromCamera(at, camera);
+    let glass: Hit | null = null;
+    for (const h of this.ray.intersectObject(this.frame, true)) {
+      let o: Object3D | null = h.object, on = true, top: Object3D = h.object;
+      for (; o && o !== this.frame; o = o.parent) { on &&= o.visible; top = o; }
+      if (!on) continue;
+      const id = top === this.middle ? 'case' : top === this.bracelet.object ? 'bracelet' : (top.name as PartId);
+      if (id !== 'case' && id !== 'bracelet' && !this.parts.has(id)) continue;
+      const hit: Hit = { id, object: top, at: top.worldToLocal(h.point.clone()) }, m = (h.object as Mesh).material;
+      if ((Array.isArray(m) ? m : [m]).every((x) => x === this.M.glass || x === this.M.ghost)) { glass ??= hit; continue; }
+      return hit;
+    }
+    return glass;
+  }
+  private lit = new Map<Mesh, Material | Material[]>();
+  private readonly bright = new Map<Material, Material>();
+  /** Makes one part stand out, or none. */
+  mark(object: Object3D | null) {
+    for (const [mesh, m] of this.lit) mesh.material = m;
+    this.lit.clear();
+    const shine = (m: Material) => {
+      let b = this.bright.get(m) as MeshPhysicalMaterial | undefined;
+      if (!b) { b = m.clone() as MeshPhysicalMaterial; if (b.emissive) { b.emissive = new Color(0xff8a3a); b.emissiveIntensity = 0.2; } this.bright.set(m, b); }
+      return b;
+    };
+    object?.traverse((o) => { if (o instanceof Mesh && o.material !== this.M.glass) { this.lit.set(o, o.material); o.material = Array.isArray(o.material) ? o.material.map(shine) : shine(o.material); } });
+  }
+
   show(id: PartId) {
     const p = this.parts.get(id)!; p.object.visible = true; p.object.position.set(0, 0, 0); this.shown.add(id);
     for (const s of p.screws) { s.object.visible = true; s.object.position.z = 0; s.object.rotation.z = 0; }
   }
   /** Frees the GPU memory of this watch when another calibre takes its place. */
   dispose() { this.root.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); if (o.userData.print) { const m = o.material as MeshPhysicalMaterial; m.map?.dispose(); m.dispose(); } } }); this.root.removeFromParent(); }
-  clear() { this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
+  clear() { this.mark(null); this.apart = 0; this.wide = false; this.waiting = null; this.places.clear(); this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */
   setGlass(on: boolean) {
+    this.mark(null);
     this.glass = on;
     for (const p of this.parts.values()) {
       if (!p.cover && p.id !== 'arbor' && p.id !== 'dial') continue;
@@ -118,10 +188,11 @@ export class Watch {
       this.drape();
     }
     if (this.arriving < 1) { this.arriving = Math.min(1, this.arriving + dt / 0.9); this.bracelet.apart = 90 * (1 - ease(this.arriving)); }
+    this.stepApart(dt);
     this.pull += (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06));
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
     // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.
-    if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.x.open || this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
+    if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.apart > 0 || this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
     const a = m.angles();
     for (const id of this.shown) this.parts.get(id)!.update?.(a, m, this.pull);
   }

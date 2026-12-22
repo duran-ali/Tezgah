@@ -34,6 +34,8 @@ export interface Part {
   requires: PartId[];
   how: string;
   why: string;
+  /** One or two sentences for the exploded view, independent of the assembly steps. `why` stands in where there is none. */
+  brief?: string;
 }
 
 /** Everything that turns on one axis together. */

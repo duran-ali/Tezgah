@@ -6,14 +6,12 @@ import { circle, cut, disc, move, rect, region, type P, type Region, type Ring }
 import { extrude, lathe, turned, type ExtrudeOptions } from '../../geo/solid';
 import { slots, type Materials } from '../materials';
 import { layoutOf, type Heights, type Layout } from '../layout';
-import { openwork } from '../openwork';
 
 /** Everything a part builder needs to know about the calibre it belongs to. */
 export class Ctx {
   readonly L: Layout;
   readonly Z: Heights;
-  /** `open`: bridges and winding wheels are cut out so the works can be seen through them. */
-  constructor(readonly c: Calibre, readonly M: Materials, readonly open = false) { this.L = open ? openwork(c, layoutOf(c)) : layoutOf(c); this.Z = this.L.Z; }
+  constructor(readonly c: Calibre, readonly M: Materials) { this.L = layoutOf(c); this.Z = this.L.Z; }
   at(a: AxisName) { return this.c.axis(a); }
   teeth(g: GearName) { return this.c.teeth(g); }
   pitch(g: GearName) { return this.c.pitch[g]!; }

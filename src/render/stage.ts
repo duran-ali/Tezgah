@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { filmEnvironment, studioEnvironment } from './environment';
+import { floatingEnvironment, studioEnvironment } from './environment';
 
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -66,24 +66,28 @@ export class Stage {
   }
   private readonly studio: Texture;
   private darkroom: Texture | null = null;
-  private filming = false;
+  private afloat = false;
   private aside = new Vector2();
-  private reach(x: number, y: number) { const c = this.sun.shadow.camera; Object.assign(c, { left: -x, right: x, top: y, bottom: -y, near: 20, far: 320 }); c.updateProjectionMatrix(); }
-  /** Welcome film: an upright watch in its own light. The camera follows `shot` instead of the visitor. */
-  set film(on: boolean) {
-    if (on === this.filming) return;
-    this.filming = on; this.goal = null;
-    if (on) { this.poster = true; this.floor.visible = false; this.darkroom ??= filmEnvironment(this.renderer); }
+  private reach(x: number, y: number) { const c = this.sun.shadow.camera; Object.assign(c, { left: -x, right: x, top: y, bottom: -y, near: 20, far: 700 }); c.updateProjectionMatrix(); }
+  /** Welcome screen: a watch floating in its own light. The camera follows `shot`. */
+  set floating(on: boolean) {
+    if (on === this.afloat) return;
+    this.afloat = on; this.goal = null;
+    if (on) { this.poster = true; this.floor.visible = false; this.darkroom ??= floatingEnvironment(this.renderer); }
     this.scene.environment = on ? this.darkroom : this.studio; this.scene.environmentIntensity = on ? 1 : 0.95;
-    if (on) this.sun.position.set(-62, 88, 96); else this.sun.position.set(-70, 130, -62); this.sun.intensity = on ? 1.7 : 2.6;
-    if (on) this.reach(29, 29); else this.reach(120, 110);
+    if (on) this.sun.position.set(-62, 88, 96).multiplyScalar(1.6); else this.sun.position.set(-70, 130, -62); this.sun.intensity = on ? 1.7 : 2.6;
+    if (on) this.reach(105, 105); else this.reach(120, 110);
     this.resize();
   }
-  /** Places the film camera. `aside` moves the picture by a fraction of the frame, to leave room for text. */
+  /** Places the camera of the welcome screen. `aside` moves the picture by a fraction of the frame, to leave room for text. */
   shot(pos: Vector3, target: Vector3, aside: [number, number]) {
     this.camera.position.copy(pos); this.camera.lookAt(target);
     if (aside[0] !== this.aside.x || aside[1] !== this.aside.y) { this.aside.set(...aside); this.resize(); }
   }
+  /** Parts standing high above the bench need the lamp further up, or they would throw no shadow. */
+  set tall(on: boolean) {
+    this.controls.maxDistance = on ? 620 : 260; if (this.scene.fog instanceof Fog) this.scene.fog.near = on ? 560 : 330;
+    this.sun.position.set(-70, 130, -62).multiplyScalar(on ? 2.2 : 1); }
   /** The workshop around the watch. */
   bench: Object3D | null = null;
 
@@ -95,9 +99,9 @@ export class Stage {
     this.camera.fov = w / h < 1 ? Math.min(46, 24 / (w / h)) : 24;
     // Step back when the controls leave too little height: the case needs 0.72 of the usual picture.
     const free = Math.max(0.2, 1 - Math.max(0, 2 * this.lift) / h);
-    if (!this.filming) this.camera.fov = Math.max(this.camera.fov, (Math.atan((Math.tan(Math.PI / 15) * 0.72) / free) * 360) / Math.PI);
+    if (!this.afloat) this.camera.fov = Math.max(this.camera.fov, (Math.atan((Math.tan(Math.PI / 15) * 0.72) / free) * 360) / Math.PI);
     // Raise the picture so the control bars do not cover the watch.
-    if (this.filming) this.camera.setViewOffset(w, h, -this.aside.x * w, this.aside.y * h, w, h);
+    if (this.afloat) this.camera.setViewOffset(w, h, -this.aside.x * w, this.aside.y * h, w, h);
     else this.camera.setViewOffset(w, h, 0, this.lift, w, h);
     this.camera.updateProjectionMatrix();
   }
@@ -119,7 +123,7 @@ export class Stage {
       this.camera.position.lerp(this.goal.pos, k); this.controls.target.lerp(this.goal.target, k);
       if (this.camera.position.distanceTo(this.goal.pos) < 0.05) this.goal = null;
     }
-    if (!this.filming) this.controls.update(dt);
+    if (!this.afloat) this.controls.update(dt);
     this.composer.render(dt);
     // Drop costly effects when the machine cannot keep up.
     this.slow = dt > 1 / 28 ? this.slow + dt : Math.max(0, this.slow - dt * 2);

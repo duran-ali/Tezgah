@@ -9,7 +9,7 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA/Peseux 7001 | Elle kurmalı | 23,3 mm | 21.600 | 57 sa | 36 | 2,5 mm incelik |
 | ETA 2824-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 50 | Rotor, tarih, saniye durdurma |
 
-Ana sayfa bir karşılama filmiyle açılır: çelik bilezikli bir 2824-2 kendi ekseninde döner, kamera kadrandan cam arka kapağın altındaki çalışan mekanizmaya kadar ayrıntılara yaklaşıp uzaklaşır. Aşağı kaydırınca film durur ve mekanizmalara geçilir, yukarı dönünce kaldığı yerden sürer. Açıklama yazıları yalnızca ilk iki turda görünür.
+Ana sayfa çelik bilezikli bir 6497-1 ile açılır. Saat açılıp parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir ve çarklar dönmeye devam eder. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. “Topla” saati yeniden birleştirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır, şimdilik yalnızca 6497-1'de var.
 
 Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye girer ve yorum yazar.
 
@@ -19,7 +19,8 @@ Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye gir
 
 Basitleştirilenler:
 
-- Karşılamadaki 2824-2'nin köprüleri içi görünsün diye oyulmuştur. Dişliler ve çalışma düzeni aynıdır. Kasa, kadran ve bilezik bizim çizimimizdir, bir markanın modelini göstermez.
+- Genişletilmiş görünümde parçaların aralıkları gerçek değildir, yalnızca birbirini kapatmasınlar diye açılmıştır. Çarklar orada birbirine değmeden döner.
+- Kasa, kadran ve bilezik bizim çizimimizdir, bir markanın modelini göstermez.
 - Bütün mekanizmalar ekranda aynı boyda görünür. Gerçek çaplar yukarıdaki tablodadır.
 - Köprü biçimleri ve parça yükseklikleri yaklaşıktır. 7001'in katmanları görülebilsin diye gerçeğinden kalındır.
 - Kurma pinyonu ile kayar pinyonun diş sayılarını biz seçtik.

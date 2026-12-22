@@ -1,5 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film|phone|admin> [url] [screenshot dir] [calibre]
- * film: welcome film and scrolling. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`). admin: the admin page.
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|welcome|phone|admin> [url] [screenshot dir] [calibre]
+ * welcome: the watch taken apart, its bubbles, and scrolling. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`). admin: the admin page.
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -18,34 +18,77 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
   // Software rendering is slow; these parts look at the page, not at the picture.
   const quiet = () => p.evaluate(() => { window.saat.debug.stage.render = () => {}; });
-  if (['site', 'film', 'phone', 'admin'].includes(part)) await quiet();
-  if (part === 'film') {
-    // The welcome film plays, leaves the stage to the poster and comes back.
-    const film = () => p.evaluate(() => ({ t: window.saat.debug.film.time, on: document.documentElement.classList.contains('filming') })), wait = (ms) => p.waitForTimeout(ms);
-    await p.waitForFunction(() => window.saat.debug.film.time > 0.2); assert.equal((await film()).on, true);
-    await p.evaluate(() => { window.saat.debug.film.time = 30; }); await p.locator('.detail.on', { hasText: 'Balans' }).waitFor();
-    // From the third round on the film goes without words.
-    await p.evaluate(() => { window.saat.debug.film.time = 130; }); await p.waitForFunction(() => !document.querySelector('.detail.on')); await wait(300); assert.equal(await p.locator('.detail.on').count(), 0);
-    assert.equal(await p.getByRole('button', { name: /Filmi/ }).count(), 0);
-    // One turn of the wheel leads to the movements and stops the film; scrolling back lets it go on from there.
-    await p.mouse.move(600, 300); await p.mouse.wheel(0, 100); // one notch
-    await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !document.documentElement.classList.contains('filming'));
-    const held = (await film()).t; await wait(500); assert.equal((await film()).t, held); assert.ok(held >= 130);
-    assert.deepEqual(await p.evaluate(() => { const { watch: w, film: f } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, f.watch.root.visible]; }), [true, true, false]);
-    await p.mouse.wheel(0, -100); await p.waitForFunction((t) => scrollY === 0 && document.documentElement.classList.contains('filming') && window.saat.debug.film.time > t, held);
+  if (['site', 'welcome', 'phone', 'admin'].includes(part)) await quiet();
+  // Screen point where a part of the exploded view can be touched: a spot of it that nothing else covers.
+  const spot = (q, id, where) => q.evaluate(([id, where]) => {
+    const { stage: s, showcase: h, watch: w } = window.saat.debug, W = where === 'shop' ? w : h.watch, c = s.renderer.domElement.getBoundingClientRect(), part = W.parts.get(id).object;
+    W.root.updateMatrixWorld(true); s.camera.updateMatrixWorld();
+    // Try the corners and middles of every mesh, then ask the watch itself what lies there.
+    const V = W.root.position.constructor, P = [];
+    part.traverse((o) => { const g = o.geometry?.getAttribute?.('position'); if (g) for (let i = 0; i < g.count; i += Math.max(1, Math.floor(g.count / 40))) P.push(new V().fromBufferAttribute(g, i).applyMatrix4(o.matrixWorld).project(s.camera)); });
+    for (const v of P) for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
+      const at = { x: v.x + (2 * dx) / c.width, y: v.y + (2 * dy) / c.height }, x = c.left + ((at.x + 1) / 2) * c.width, y = c.top + ((1 - at.y) / 2) * c.height;
+      if (x < 4 || y < 4 || x > innerWidth - 4 || y > innerHeight - 4 || document.elementFromPoint(x, y) !== s.renderer.domElement) continue;
+      if (W.hit(at, s.camera)?.id === id) return [x, y];
+    }
+    return null;
+  }, [id, where]);
+  if (part === 'welcome') {
+    const wait = (ms) => p.waitForTimeout(ms), on = () => p.evaluate(() => window.saat.debug.showcase.watch.root.visible), bubble = p.locator('.bubble'), turn = (q = p) => q.evaluate(() => window.saat.debug.showcase.watch.root.quaternion.toArray()), chosen = () => p.evaluate(() => window.saat.debug.bubble.id);
+    const open = (k) => p.waitForFunction((k) => { const w = window.saat.debug.showcase.watch; return !w.moving && Math.abs(w.openness - k) < 1e-6; }, k, { timeout: 30000 });
+    // The watch takes itself apart, and the button puts it back together.
+    await open(1); assert.equal(await on(), true); assert.equal(await p.evaluate(() => window.saat.debug.showcase.watch.cal.id), '6497-1');
+    await p.getByRole('button', { name: 'Topla' }).click(); await open(0); await p.getByRole('button', { name: 'Genişlet' }).click(); await open(1);
+    // Touching a part names it. Another part takes its place; Escape, the button and empty space close it.
+    const names = await p.evaluate(() => Object.fromEntries(window.saat.debug.showcase.watch.cal.parts.map((x) => [x.id, [x.name, x.en, x.brief ?? x.why]])));
+    for (const id of ['plate', 'barrel', 'dial']) {
+      const at = await spot(p, id); assert.ok(at, `${id} cannot be touched`); await p.mouse.click(...at); await bubble.waitFor(); assert.equal(await chosen(), id);
+      assert.deepEqual([await bubble.locator('b').innerText(), await bubble.locator('.en').innerText(), await bubble.locator('p').last().innerText()], names[id]);
+      const r = await bubble.boundingBox(); assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 1280 && r.y + r.height <= 800, 'the bubble leaves the screen');
+    }
+    await p.keyboard.press('Escape'); await bubble.waitFor({ state: 'hidden' }); assert.equal(await chosen(), null);
+    await p.mouse.click(...await spot(p, 'plate')); await bubble.waitFor(); await bubble.getByRole('button', { name: 'Kapat' }).click(); await bubble.waitFor({ state: 'hidden' });
+    await p.mouse.click(...await spot(p, 'plate')); await bubble.waitFor(); await p.mouse.click(1270, 400); await bubble.waitFor({ state: 'hidden' });
+    // Dragging turns the watch and is not a touch; the bubble stays on its part.
+    { const at = await spot(p, 'plate'); await p.mouse.click(...at); await bubble.waitFor(); await wait(200); const q0 = await turn(), was = await bubble.boundingBox();
+      await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0] + 160, at[1] + 40, { steps: 8 }); await p.mouse.up(); await wait(400);
+      assert.notDeepEqual(await turn(), q0); assert.equal(await chosen(), 'plate'); assert.notDeepEqual(await bubble.boundingBox(), was); await p.keyboard.press('Escape'); }
+    { const dist = () => p.evaluate(() => window.saat.debug.stage.camera.position.length()), d = await dist(); await p.getByRole('button', { name: 'Yaklaş' }).click(); await p.waitForFunction((d) => window.saat.debug.stage.camera.position.length() < d * 0.95, d); const n = await dist(); await p.getByRole('button', { name: 'Uzaklaş' }).click(); await p.waitForFunction((n) => window.saat.debug.stage.camera.position.length() > n * 1.05, n); }
+    // One notch of the wheel leads to the movements; scrolling back returns to the watch.
+    await p.mouse.move(600, 300); await p.mouse.wheel(0, 100);
+    await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !window.saat.debug.showcase.watch.root.visible);
+    assert.deepEqual(await p.evaluate(() => { const { watch: w, showcase: h } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, h.watch.root.visible]; }), [true, true, false]);
+    await p.mouse.wheel(0, -100); await p.waitForFunction(() => scrollY === 0 && window.saat.debug.showcase.watch.root.visible);
     await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
     // The long page below scrolls freely.
     await wait(300); await p.mouse.wheel(0, 100); await wait(700); assert.equal(await p.evaluate(() => Math.round(scrollY - innerHeight)), 100);
-    // A finger on the watch scrolls too.
+    // A finger: up and down scrolls the page, sideways turns the watch, a tap asks.
     { const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), q = await c.newPage(), cdp = await c.newCDPSession(q); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
       await q.evaluate(() => { window.saat.debug.stage.render = () => {}; });
-      const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
-      for (const [d, y] of [[-120, 780], [120, 0]]) { await touch('touchStart', 400); for (let i = 1; i <= 8; i++) { await touch('touchMove', 400 + (d * i) / 8); await q.waitForTimeout(16); } await touch('touchEnd'); await q.waitForFunction((y) => Math.abs(scrollY - y) < 2, y); }
+      const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+      const swipe = async (x, y, dx, dy) => { await touch('touchStart', x, y); for (let i = 1; i <= 8; i++) { await touch('touchMove', x + (dx * i) / 8, y + (dy * i) / 8); await q.waitForTimeout(16); } await touch('touchEnd'); };
+      await q.waitForFunction(() => { const w = window.saat.debug.showcase.watch; return w.expanded && !w.moving; }, null, { timeout: 30000 });
+      const at = await spot(q, 'plate'); assert.ok(at); await q.touchscreen.tap(...at); await q.locator('.bubble').waitFor(); { const r = await q.locator('.bubble').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= 390 && r.y >= 0); }
+      await q.keyboard.press('Escape'); const t = await turn(q); await swipe(140, 260, 130, 6); await q.waitForTimeout(300); assert.notDeepEqual(await turn(q), t); assert.equal(await q.evaluate(() => scrollY), 0);
+      for (const [d, y] of [[-120, 780], [120, 0]]) { await swipe(200, 400, 0, d); await q.waitForFunction((y) => Math.abs(scrollY - y) < 2, y); }
       await c.close(); }
-    await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForFunction(() => document.documentElement.classList.contains('filming'));
-    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
-      const t = () => q.evaluate(() => window.saat.debug.film.time), a = await t(); await q.waitForTimeout(400); assert.equal(await t(), a); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth), 420); await q.close(); }
-    assert.deepEqual(errors, []); console.log('E2E film OK'); await b.close(); return;
+    // Without motion it is simply apart.
+    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await q.waitForTimeout(300);
+      assert.deepEqual(await q.evaluate(() => { const w = window.saat.debug.showcase.watch; return [w.openness, w.moving, document.documentElement.scrollWidth]; }), [1, false, 420]);
+      const at = await spot(q, 'plate'); await q.mouse.click(...at); await q.locator('.bubble').waitFor(); await q.close(); }
+    // In the workshop the same button takes the fitted parts apart, both ways up. Other movements do not have it yet.
+    await p.evaluate(() => localStorage.setItem('saat-atolyesi', JSON.stringify({ v: 1, parts: window.saat.debug.assembly.cal.parts.map((x) => x.id) }))); await p.reload(); await p.getByRole('button', { name: /^Devam et/ }).waitFor({ timeout: 40000 }); await quiet();
+    await p.evaluate(() => { const s = window.saat.debug.stage; s.render = () => { s.settle(); s.controls.update(0.016); s.camera.updateMatrixWorld(); }; });
+    await p.getByRole('button', { name: /^Devam et/ }).click(); const shop = (f) => p.waitForFunction(f, null, { timeout: 30000 }), tools = p.locator('.tools');
+    await shop(() => !window.saat.debug.watch.busy); await tools.getByRole('button', { name: 'Genişlet' }).click(); await shop(() => { const w = window.saat.debug.watch; return w.expanded && !w.moving && w.openness > 0.999; });
+    for (const side of ['dial', 'back']) {
+      const at = await spot(p, 'plate', 'shop'); assert.ok(at, `plate out of reach, ${side}`); await p.mouse.click(...at); await bubble.waitFor(); assert.equal(await chosen(), 'plate'); await p.keyboard.press('Escape');
+      if (side === 'dial') { await tools.getByRole('button', { name: 'Saati çevir' }).click(); await shop(() => { const w = window.saat.debug.watch; return w.side === 'back' && !w.turning && !w.moving && w.openness > 0.999; }); }
+    }
+    await tools.getByRole('button', { name: 'Topla' }).click(); await shop(() => window.saat.debug.watch.openness === 0 && !window.saat.debug.watch.moving);
+    await p.getByRole('button', { name: 'Ana sayfa' }).click(); await p.locator('.picker').getByRole('button', { name: '7001' }).click(); await p.waitForFunction(() => document.documentElement.dataset.calibre === '7001');
+    await p.getByRole('button', { name: 'Atölyeye gir' }).click(); await wait(300); assert.equal(await tools.getByRole('button', { name: 'Genişlet' }).count(), 0);
+    assert.deepEqual(errors, []); console.log('E2E welcome OK'); await b.close(); return;
   }
   if (part === 'phone') {
     const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), q = await c.newPage(), cdp = await c.newCDPSession(q); q.setDefaultTimeout(15000);

@@ -8,7 +8,7 @@ const read = async (p) => (await fetch(`${FS}/${p}`, OWNER)).json(), write = (p,
   await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' }); await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { ...OWNER, method: 'DELETE' });
   await write('names/dolu', { id: { stringValue: 'x' } });
   await write('users/x', { name: { stringValue: 'Dolu' }, points: { integerValue: 500 }, count: { integerValue: 3 }, builds: { mapValue: { fields: { 7001: { booleanValue: true }, '6497-1': { booleanValue: false } } } }, at: { timestampValue: '2026-01-01T00:00:00Z' }, joined: { timestampValue: '2026-01-01T00:00:00Z' } });
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ reducedMotion: 'reduce' /* the film would only slow this down */, viewport: { width: 420, height: 560 } });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ reducedMotion: 'reduce' /* the opening watch would only slow this down */, viewport: { width: 420, height: 560 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.setDefaultTimeout(15000);
   const who = (t) => p.locator('.who', { hasText: t }).waitFor({ timeout: 40000 }), submit = () => p.locator('dialog button[type=submit]').click(), fill = (n, v) => p.locator(`dialog [name=${n}]`).fill(v);
   await p.addInitScript(() => { if (!sessionStorage.x) { sessionStorage.x = 1; localStorage['saat-atolyesi:bitenler'] = '{"7001":true}'; } });

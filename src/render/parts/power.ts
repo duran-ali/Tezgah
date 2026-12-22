@@ -2,7 +2,7 @@ import { TAU, type Vec2 } from '../../sim/constants';
 import { mod } from '../../sim/calibre';
 import { SPRING_POINTS } from '../../sim/mainspring';
 import { circle, clip, cut, disc, rect, region, round, stroke, union, type P } from '../../geo/poly';
-import { spokeWindows, wheelTeeth } from '../../geo/gear';
+import { wheelTeeth } from '../../geo/gear';
 import { lathe } from '../../geo/solid';
 import { slots } from '../materials';
 import { SpiralRibbon } from '../spiral';
@@ -39,7 +39,7 @@ export function arbor(x: Ctx) {
   const { M, Z } = x, B = x.at('barrel'), r = x.c.spec.spring.drumR + 0.22;
   const p = new Part('arbor', x, B, UP, 2.4);
   const lid = p.shaft(B), core = p.shaft(B);
-  p.solid(cut(circle(0, 0, r, 160), circle(0, 0, 1.12, 40), ...(x.open ? spokeWindows(5, 2.3, r - 0.55, 0.7, 0.4) : [])), ...Z.lid, slots(M.giltGrained(r), M.gilt, M.giltPolished, M.gilt), { top: 0.05 }, lid);
+  p.solid(cut(circle(0, 0, r, 160), circle(0, 0, 1.12, 40)), ...Z.lid, slots(M.giltGrained(r), M.gilt, M.giltPolished, M.gilt), { top: 0.05 }, lid);
   p.turn([[0.62, 0.5], [0.62, Z.drum + 0.04], [1.42, Z.drum + 0.12], [1.42, Z.spring[1]], [1.05, Z.spring[1] + 0.04], [1.05, Z.square[0]]], M.steelPolished, core, 0.04);
   p.solid(region(round(rect(-0.68, -0.68, 0.68, 0.68), 0.08)), ...Z.square, slots(M.steelPolished), { top: 0.04 }, core);
   // Hook that holds the inner end of the spring.
@@ -91,7 +91,7 @@ export function crownWheel(x: Ctx) {
     ? wheelTeeth(x.teeth('crownWheel'), x.pitch('crownFine'), x.phase('crownFine'), { width: 0.24, add: 0.6, ded: 0.72 })
     : wheelTeeth(x.teeth('crownWheel'), x.pitch('crownWheel'), x.phase('crownWheel'), { width: 0.44 });
   const bore = core ? 1.95 : 1.0;
-  p.solid(cut(teeth, circle(0, 0, bore, 48), ...(x.open && !core ? spokeWindows(5, 2.05, x.pitch('crownFine') - 1.05, 0.5, 0.25) : [])), z0, z1, slots(M.steelGrained(4.2), M.steelGrained(4.2), M.polished, M.steelPolished), { top: 0.05, bottom: 0.04 }, g);
+  p.solid(cut(teeth, circle(0, 0, bore, 48)), z0, z1, slots(M.steelGrained(4.2), M.steelGrained(4.2), M.polished, M.steelPolished), { top: 0.05, bottom: 0.04 }, g);
   if (!core) {
     p.solid(cut(circle(0, 0, 1.0, 40), circle(0, 0, 0.76, 36)), z0 - 0.03, z1 - 0.02, slots(M.steelPolished), { top: 0.03 }, p.shaft(W));
     bigScrew(p, W, z1, auto ? 1.95 : 1.68);
@@ -148,7 +148,7 @@ export function ratchet(x: Ctx) {
   const { M, Z } = x, B = x.at('barrel');
   const p = new Part('ratchet', x, B, UP, 3.3);
   const g = p.shaft(B);
-  p.solid(cut(wheelTeeth(x.teeth('ratchet'), x.pitch('ratchet'), x.phase('ratchet'), { width: 0.44 }), rect(-0.7, -0.7, 0.7, 0.7), ...(x.open ? spokeWindows(5, 1.95, x.pitch('ratchet') - 0.95, 0.6, 0.35, 0.3) : [])), ...Z.ratchet, slots(M.steelGrained(6.7), M.steelGrained(6.7), M.polished, M.steelPolished), { top: 0.05, bottom: 0.03 }, g);
+  p.solid(cut(wheelTeeth(x.teeth('ratchet'), x.pitch('ratchet'), x.phase('ratchet'), { width: 0.44 }), rect(-0.7, -0.7, 0.7, 0.7)), ...Z.ratchet, slots(M.steelGrained(6.7), M.steelGrained(6.7), M.polished, M.steelPolished), { top: 0.05, bottom: 0.03 }, g);
   const s = bigScrew(p, B, Z.ratchet[1], 1.62);
   p.update = (a) => { g.rotation.z = a.arbor; s.rotation.z = a.arbor; };
   return p;

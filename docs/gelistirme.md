@@ -13,12 +13,12 @@ npm run build         # dist/ klasörü
 npm run build:single  # dist/index.html, tek dosya
 ```
 
-Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `film`, `phone`, `site`, `admin`) birbirinden bağımsızdır:
+Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `welcome`, `phone`, `site`, `admin`) birbirinden bağımsızdır:
 
 ```bash
 node scripts/e2e.cjs a                                        # 6497-1
 node scripts/e2e.cjs c http://localhost:5173/ '' 2824-2       # başka bir mekanizma
-node scripts/e2e.cjs film                                     # karşılama filmi ve kaydırma
+node scripts/e2e.cjs welcome                                  # karşılama, genişletilmiş görünüm ve kaydırma
 node scripts/e2e.cjs phone                                    # telefon ve tablet, parmakla kullanım
 node scripts/e2e.cjs site                                     # üyelik, yorum, puan
 node scripts/e2e.cjs admin                                    # yönetici sayfası
@@ -32,8 +32,8 @@ node scripts/e2e.cjs admin                                    # yönetici sayfas
 - `src/sim/calibres`: her mekanizmanın verisi (eksenler, dişler, parça sırası, metinler). Yeni bir mekanizma buradan başlar.
 - `src/geo`: dişli, köprü ve tornalanmış parça geometrisi.
 - `src/render/layout.ts`: köprü biçimleri, yükseklikler ve kadran, mekanizma başına.
-- `src/render/film.ts`: karşılama filmi. Süre, açı, uzaklık ve bakılan parça `KEYS` listesinde, yazılar `DETAILS` listesindedir.
-- `src/render/openwork.ts`: filmdeki saatin oyulmuş köprüleri. `src/render/parts/bracelet.ts`: bütün saatlerin çelik bileziği. Saat tezgâhta tamamlanınca takılır ve yattığı yüzeye göre kıvrılır.
+- `src/render/explode.ts`: genişletilmiş görünüm. Parçaların sırası montaj sırasından, aralıkları modellerin ölçülerinden hesaplanır. `src/render/showcase.ts` ana sayfadaki saati ve kamerasını, `src/ui/bubble.ts` parçaya bağlı baloncuğu yönetir. Baloncuktaki yazı parçanın `brief` alanıdır, yoksa `why`.
+- `src/render/parts/bracelet.ts`: bütün saatlerin çelik bileziği. Saat tezgâhta tamamlanınca takılır ve yattığı yüzeye göre kıvrılır.
 - `src/render`: malzemeler, ışık, parçaların 3D modelleri, yerleştirme animasyonları.
 - `src/ui`: atölye ekranı, parça tepsisi, talimatlar, kumandalar.
 - `src/site`: ana sayfa, hesap, yorumlar, puanlar ve sunucu bağlantısı. `panel.ts` yönetici sayfası, `stats.ts` onun hesapları, `chart.ts` grafikleridir.

@@ -37,10 +37,10 @@ export function studioEnvironment(renderer: WebGLRenderer) {
 }
 
 /**
- * Room for the welcome film, where the watch stands upright and turns. Softboxes stand all around it with dark
- * gaps in between, so every polished edge flashes and goes dark again several times per turn. +z is the camera.
+ * Room for the welcome screen, where the watch floats and the visitor turns it. Softboxes stand all around it with dark
+ * gaps in between, so every polished edge flashes and goes dark again as it turns. +z is the camera.
  */
-export function filmEnvironment(renderer: WebGLRenderer) {
+export function floatingEnvironment(renderer: WebGLRenderer) {
   const s = new Scene();
   s.add(new Mesh(new SphereGeometry(50, 96, 48), new ShaderMaterial({
     side: BackSide,
