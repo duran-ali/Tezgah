@@ -1,4 +1,4 @@
-import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
+import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { Sound } from '../audio';
 import type { Hit } from '../render/explode';
 import { Showcase, tellTime } from '../render/showcase';
@@ -6,7 +6,9 @@ import { Bubble, type Words } from './bubble';
 import { glide } from './glide';
 import { upright } from './screen';
 import { createMaterials } from '../render/materials';
+import { layoutOf } from '../render/layout';
 import { Stage } from '../render/stage';
+import { isTone, ownTone, type Tone } from '../render/tones';
 import { Watch } from '../render/watch';
 import { workshop } from '../render/workshop';
 import { Assembly } from '../sim/assembly';
@@ -39,6 +41,7 @@ const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartes
 /** Monday is 0, as on the day disc. */
 const weekday = (d: Date) => (d.getDay() + 6) % 7;
 /** Another watch on the welcome screen than last time. */
+const DIALS = 'saat-atolyesi:kadran';
 const WELCOMED = 'saat-atolyesi:karsilama';
 function surprise(): CalibreId {
   const last = store.get(WELCOMED), rest = CALIBRE_IDS.filter((c) => c !== last), id = rest[Math.floor(Math.random() * rest.length)]!;
@@ -136,7 +139,7 @@ export class App implements Host {
     const last = store.get(LAST) as CalibreId;
     await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k * 0.8})`; });
     await pause();
-    this.showcase = new Showcase(this.M, surprise()); this.home.shows(this.showcase.watch.cal.id); this.showcase.watch.root.visible = false; this.stage.scene.add(this.showcase.watch.root);
+    this.showcase = ((id) => new Showcase(this.M, id, this.tone(id)))(surprise()); this.home.shows(this.showcase.watch.cal.id); this.showcase.watch.root.visible = false; this.stage.scene.add(this.showcase.watch.root);
     this.bubble = new Bubble(this.stageBox, () => this.ask(null)); this.gestures();
     this.expandWelcome(true, !this.moves);
     bar.style.transform = 'scaleX(1)'; await pause();
@@ -166,15 +169,14 @@ export class App implements Host {
   private async open(id: CalibreId, tick: (k: number) => void = () => {}) {
     this.cal = calibre(id);
     this.movement = new Movement(this.cal); this.demo = new Movement(this.cal); this.assembly = new Assembly(this.movement);
-    this.cards.clear(); this.sizes.clear();
+    this.cards.clear(); this.sizes.clear(); this.repainted = [];
     this.proof = 0; this.earned = null;
     this.milestone = this.focusPart = null; this.message = this.stateNote = ''; this.setTarget = this.dateTarget = null; this.setDir = 0;
-    const old = this.watch, watch = new Watch(this.M, this.cal), { parts } = this.cal;
+    const old = this.watch, watch = new Watch(this.M, this.cal, this.tone(id)), { parts } = this.cal;
     for (const [i, p] of parts.entries()) {
       const model = watch.build(p.id);
       const c = el('canvas', { width: 184, height: 184, 'aria-hidden': 'true' });
-      const dir = p.id === 'stem' ? new Vector3(1, 0.25, -1.1) : new Vector3(-0.55, 0.12, 1).multiply(new Vector3(1, 1, p.side === 'back' ? 1 : -1));
-      this.stage.thumbnail(model.object, dir, new Vector3(1, 0, 0), 184, c.getContext('2d')!);
+      this.portray(p, model.object, c);
       const size = new Box3().setFromObject(model.object).getSize(new Vector3());
       this.sizes.set(p.id, Math.max(size.x, size.y));
       this.cards.set(p.id, this.card(p, c));
@@ -198,6 +200,29 @@ export class App implements Host {
     this.dt.date.hidden = this.dd.date.hidden = !crown.includes('date'); this.dt.gmt.hidden = this.dd.gmt.hidden = !gmt; this.dt.chrono.hidden = this.dd.chrono.hidden = !chronograph;
     document.documentElement.dataset.calibre = id;
     store.set(LAST, id);
+  }
+
+  /** Draws a part for the tray. */
+  private portray(p: Part, model: Object3D, c: HTMLCanvasElement) {
+    const dir = p.id === 'stem' ? new Vector3(1, 0.25, -1.1) : new Vector3(-0.55, 0.12, 1).multiply(new Vector3(1, 1, p.side === 'back' ? 1 : -1));
+    this.stage.thumbnail(model, dir, new Vector3(1, 0, 0), 184, c.getContext('2d')!);
+  }
+  /** Parts whose tray picture still has the old colour; drawn again on the way into the workshop. */
+  private repainted: PartId[] = [];
+  /** The dial colour chosen for a movement, or the one it comes with. */
+  tone(id: CalibreId): Tone {
+    try { const t = (JSON.parse(store.get(DIALS) ?? '{}') as Record<string, unknown>)[id]; if (isTone(t)) return t; } catch { /* unreadable: as built */ }
+    return ownTone(layoutOf(calibre(id)).dial);
+  }
+  paint(tone: Tone) {
+    const { id } = this.cal; if (this.switching || tone === this.tone(id)) return;
+    let all: Record<string, unknown> = {}; try { all = { ...(JSON.parse(store.get(DIALS) ?? '{}') as object) }; } catch { /* start again */ }
+    store.set(DIALS, JSON.stringify({ ...all, [id]: tone }));
+    this.ask(null);
+    this.repainted = this.watch.repaint(tone);
+    const w = this.showcase.watch; if (w.cal.id === id) w.repaint(tone);
+    if (!this.apart && this.watch.side === 'back') this.watch.turnTo('dial'); // so that the change can be seen
+    this.home.turned(this.watch.side);
   }
 
   // ---------- layout ----------
@@ -347,6 +372,7 @@ export class App implements Host {
     this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = true;
     this.stage.poster = false; this.stage.controls.enabled = true;
     if (fresh) { this.assembly.reset(); this.movement.reset(); store.set(keyOf(this.cal.id), this.assembly.save()); store.drop(helpKey(this.cal.id)); this.milestone = null; }
+    for (const p of this.repainted.splice(0)) this.portray(this.cal.info(p), this.watch.parts.get(p)!.object, this.cards.get(p)!.querySelector('canvas')!);
     this.proof = 0; this.earned = null;
     this.watch.clear(); for (const id of this.assembly.installed) this.watch.show(id);
     this.watch.setGlass(this.glass);

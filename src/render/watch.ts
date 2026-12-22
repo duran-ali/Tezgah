@@ -4,6 +4,7 @@ import type { Movement } from '../sim/movement';
 import { SCREW_LIFT, progress, reachOf, spread, type Hit, type Place } from './explode';
 import type { Materials } from './materials';
 import { build } from './parts';
+import { dress, type Tone } from './tones';
 import { caseMiddle } from './parts/body';
 import { Bracelet, between, lying, type Bend } from './parts/bracelet';
 import { Ctx, type Part } from './parts/common';
@@ -11,6 +12,9 @@ import { MAT_TOP } from './workshop';
 
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 const inOut = (t: number) => t * t * (3 - 2 * t);
+
+/** Gives back the graphics memory of everything below `o`. */
+const free = (o: Object3D) => o.traverse((q) => { if (q instanceof Mesh) { q.geometry.dispose(); if (q.userData.print) { const m = q.material as MeshPhysicalMaterial; m.map?.dispose(); m.dispose(); } } });
 
 /** What the watch lies on: the flat ground of the poster, or the case holder, the mat and the bench beyond it. */
 const SURFACE = { poster: () => -9, bench: (x: number) => (x < 30 ? MAT_TOP + 4.6 : x < 86 ? MAT_TOP : MAT_TOP - 3) };
@@ -37,8 +41,8 @@ export class Watch {
   private arriving = 1;
   private readonly x: Ctx;
 
-  constructor(readonly M: Materials, readonly cal: Calibre) {
-    this.x = new Ctx(cal, M);
+  constructor(readonly M: Materials, readonly cal: Calibre, tone?: Tone) {
+    this.x = new Ctx(cal, M); if (tone) this.x.dial = dress(this.x.L.dial, tone);
     // Movement axes to world: crown (+y) to the right, 12 o'clock (+x) towards the viewer, bridges (+z) up.
     this.frame.matrixAutoUpdate = false;
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
@@ -58,6 +62,17 @@ export class Watch {
   private drape() { if (this.lie) this.bracelet.pose(between(this.lie.back, this.lie.dial, this.root.rotation.x / Math.PI)); }
 
   build(id: PartId) { const p = build(this.x, id); this.parts.set(id, p); p.object.visible = false; return p; }
+  /** Makes the dial and its hands again in another colour, each in the place of the old one. Returns what was replaced. */
+  repaint(tone: Tone): PartId[] {
+    this.mark(null); this.x.dial = dress(this.x.L.dial, tone);
+    const ids = (['dial', 'hourHand', 'minuteHand', 'secondHand', 'chronoHand'] as PartId[]).filter((id) => this.parts.has(id));
+    for (const id of ids) {
+      const old = this.parts.get(id)!, p = this.build(id);
+      p.object.visible = old.object.visible; p.object.position.copy(old.object.position); old.object.parent?.add(p.object); old.object.removeFromParent(); free(old.object);
+    }
+    if (this.glass) this.setGlass(true);
+    return ids;
+  }
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
 
   /** Which side is up (or turning up). */
@@ -166,7 +181,7 @@ export class Watch {
     for (const s of p.screws) { s.object.visible = true; s.object.position.z = 0; s.object.rotation.z = 0; }
   }
   /** Frees the GPU memory of this watch when another calibre takes its place. */
-  dispose() { this.root.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); if (o.userData.print) { const m = o.material as MeshPhysicalMaterial; m.map?.dispose(); m.dispose(); } } }); this.root.removeFromParent(); }
+  dispose() { free(this.root); this.root.removeFromParent(); }
   clear() { this.mark(null); this.apart = 0; this.wide = false; this.waiting = this.after = null; this.places.clear(); this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */

@@ -68,13 +68,13 @@ function hourSpring(x: Ctx) {
 const FONT = '"Archivo Variable", Arial, sans-serif', SUB = 4.3;
 const DATE_WINDOW = round([[-1.3, 11.55], [1.3, 11.55], [1.3, 14.75], [-1.3, 14.75]], 0.12), DAY_WINDOW = round([[-1.3, 6.75], [1.3, 6.75], [1.3, 10.35], [-1.3, 10.35]], 0.12);
 function dial(x: Ctx) {
-  const { M, Z } = x, z = Z.dial, look = x.L.dial, tone = M.dials[look.face], p = new Part('dial', x, [0, 0], D, z), windows = [DATE_WINDOW, DAY_WINDOW], centre = circle(0, 0, 1.3, 40);
+  const { M, Z } = x, z = Z.dial, look = x.dial, tone = M.dials[look.face], sub = look.dark ? tone.sub : M.dials.opaline.sub, p = new Part('dial', x, [0, 0], D, z), windows = [DATE_WINDOW, DAY_WINDOW], centre = circle(0, 0, 1.3, 40);
   const subs = (['fourth', 'minuteCounter', 'hourCounter'] as const).map((k) => x.at(k));
   p.solid(cut(circle(0, 0, 18.1, 240), centre, ...windows, ...subs.map((s) => circle(...s, SUB, 120))), z, z + 0.2, slots(M.rhodium, tone.main, tone.main, M.rhodium), { top: 0, bottom: 0.02 });
   p.solid(cut(circle(0, 0, 18.0, 160), centre, ...windows, ...subs.map((s) => circle(...s, 0.36, 24))), z + 0.19, Z.dialBack, slots(M.rhodium, tone.main), { top: 0 });
   for (const s of subs) {
     const g = p.shaft(s);
-    p.solid(cut(circle(0, 0, SUB + 0.02, 120), circle(0, 0, 0.36, 24)), z + 0.14, z + 0.2, slots(tone.sub), { top: 0 }, g);
+    p.solid(cut(circle(0, 0, SUB + 0.02, 120), circle(0, 0, 0.36, 24)), z + 0.14, z + 0.2, slots(sub), { top: 0 }, g);
     p.mesh(lathe([[SUB - 0.02, z - 0.02], [SUB + 0.1, z - 0.02], [SUB + 0.14, z], [SUB - 0.02, z + 0.13], [SUB - 0.02, z - 0.02]], 120), M.steelPolished, g);
   }
   // One polished frame with a bar between day and date.
@@ -128,7 +128,7 @@ const smallHand = (id: PartId, axis: 'fourth' | 'minuteCounter' | 'hourCounter',
 function chronoHand(x: Ctx) {
   const { M } = x, z = -3.84, p = new Part('chronoHand', x, [0, 0], D, z), g = p.shaft([0, 0]);
   const weight: Ring = round([[-5.6, -0.5], [-3.4, -0.26], [-3.4, 0.26], [-5.6, 0.5]], [0.16, 0.1, 0.1, 0.16]);
-  p.solid(cut(union([[-5, -0.15], [0, -0.14], [16.3, -0.04], [16.3, 0.04], [0, 0.14], [-5, 0.15]], weight, circle(0, 0, 0.78, 48)), circle(0, 0, 0.13, 20)), z, z + 0.12, slots(M.red), { top: 0.01, bottom: 0.03 }, g);
+  p.solid(cut(union([[-5, -0.15], [0, -0.14], [16.3, -0.04], [16.3, 0.04], [0, 0.14], [-5, 0.15]], weight, circle(0, 0, 0.78, 48)), circle(0, 0, 0.13, 20)), z, z + 0.12, slots(x.dial.dark ? M.white : M.red), { top: 0.01, bottom: 0.03 }, g);
   p.turn([[0.3, z - 0.1], [0.42, z + 0.01]], M.steelPolished, g, 0.04);
   p.solid(cut(circle(0, 0, 0.42, 36), circle(0, 0, 0.13, 20)), z + 0.1, z + 0.24, slots(M.steelPolished), { top: 0.02 }, g);
   p.update = (a) => { g.rotation.z = a.chrono; };

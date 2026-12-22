@@ -48,6 +48,8 @@ export function createMaterials() {
       },
       silver: { main: sunray(0xd9dbdc, 0.75, 0.42), sub: azure(0xc9cbcd, 0.75, 0.34) },
       green: { main: sunray(0x0a3d2c, 0.88, 0.36), sub: azure(0x08301f, 0.85, 0.32) },
+      burgundy: { main: sunray(0x52060f, 0.88, 0.36), sub: azure(0x3b040b, 0.85, 0.32) },
+      salmon: { main: sunray(0xd98f6e, 0.78, 0.42), sub: azure(0xc67d5e, 0.78, 0.34) },
       black: { main: dark(sunray(0x08090b, 0.3, 0.42)), sub: dark(azure(0x08090b, 0.3, 0.36)) },
       // Matt silver-white with black counters.
       opaline: { main: new MeshPhysicalMaterial({ color: 0xdedcd5, metalness: 0.25, roughness: 0.55, envMapIntensity: 0.85 }), sub: black(azure(0x050607, 0, 0.42)) },

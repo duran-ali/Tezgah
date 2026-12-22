@@ -21,7 +21,7 @@ export function print(w: number, h: number, px: number, dialSide: boolean, draw:
 }
 
 export function dial(x: Ctx) {
-  const { M, Z } = x, look = x.L.dial, z = Z.dial, S = x.at('fourth'), date = !!x.c.part.dateRing;
+  const { M, Z } = x, look = x.dial, z = Z.dial, S = x.at('fourth'), date = !!x.c.part.dateRing;
   const small = Math.hypot(...S) > 1, subHour = small ? (Math.round(Math.atan2(S[1], S[0]) / (30 * DEG)) + 12) % 12 : -1;
   const p = new Part('dial', x, [0, 0], DOWN, z);
   const face = M.dials[look.face], centre = circle(0, 0, 1.3, 40), ink = look.ink;
@@ -109,20 +109,20 @@ export function flatHand(p: Part, z: number, shape: Region, lume: Ring | null, b
 const leaf = (len: number, w: number): Ring => { const top: P[] = Array.from({ length: 25 }, (_, i) => { const t = i / 24; return [0.8 + (len - 0.8) * t, w * (0.32 + 0.68 * Math.sin(Math.PI * Math.min(1, t * 1.5 + 0.02) ** 0.9)) * (1 - t ** 2.2) + 0.03] as P; }); return [...top.map(([a, b]) => [a, -b] as P), ...top.reverse()]; };
 
 function mainHand(x: Ctx, id: 'hourHand' | 'minuteHand') {
-  const { M, Z } = x, hour = id === 'hourHand', z = hour ? Z.hour : Z.minute, style = x.L.dial.hands;
+  const { M, Z } = x, hour = id === 'hourHand', z = hour ? Z.hour : Z.minute, style = x.dial.hands, metal = x.dial.blued ? M.blued : M.casePolished;
   const p = new Part(id, x, [0, 0], DOWN, z), g = p.shaft([0, 0]);
   const through = !hour && !!x.c.spec.automatic; // the seconds arbor passes through the minute hand
   const bore = hour ? 1.0 : through ? 0.45 : 0.3;
-  if (style === 'dauphine') hand(p, z, hour ? [[-3.2, 0.5], [-1.2, 0.72]] : [[-4, 0.42], [-0.9, 0.6]], hour ? [[1.2, 1.05], [10.3, 0.12], [10.7, 0]] : [[0.9, 0.85], [15.4, 0.09], [15.9, 0]], bore, hour ? 1.6 : 1.2, g);
-  if (style === 'slim') hand(p, z, hour ? [[-2.6, 0.2], [-1, 0.26]] : [[-3.6, 0.17], [-0.8, 0.24]], hour ? [[1, 0.3], [10.6, 0.17], [10.9, 0]] : [[0.8, 0.27], [15.7, 0.1], [16, 0]], bore, hour ? 1.35 : 1.0, g);
-  if (style === 'leaf') flatHand(p, z, union(leaf(hour ? 10.4 : 15.9, hour ? 0.95 : 0.7), circle(0, 0, hour ? 1.65 : 1.25, 64), rect(hour ? -2.6 : -3.4, -0.14, 0, 0.14)), null, bore, g, M.blued);
+  if (style === 'dauphine') hand(p, z, hour ? [[-3.2, 0.5], [-1.2, 0.72]] : [[-4, 0.42], [-0.9, 0.6]], hour ? [[1.2, 1.05], [10.3, 0.12], [10.7, 0]] : [[0.9, 0.85], [15.4, 0.09], [15.9, 0]], bore, hour ? 1.6 : 1.2, g, metal);
+  if (style === 'slim') hand(p, z, hour ? [[-2.6, 0.2], [-1, 0.26]] : [[-3.6, 0.17], [-0.8, 0.24]], hour ? [[1, 0.3], [10.6, 0.17], [10.9, 0]] : [[0.8, 0.27], [15.7, 0.1], [16, 0]], bore, hour ? 1.35 : 1.0, g, metal);
+  if (style === 'leaf') flatHand(p, z, union(leaf(hour ? 10.4 : 15.9, hour ? 0.95 : 0.7), circle(0, 0, hour ? 1.65 : 1.25, 64), rect(hour ? -2.6 : -3.4, -0.14, 0, 0.14)), null, bore, g, metal);
   if (style === 'lume') {
     const len = hour ? 10.4 : 15.6, w = hour ? 0.72 : 0.56;
     const body = round([[0.6, -0.3], [2.4, -w], [len - 1.1, -w], [len, 0], [len - 1.1, w], [2.4, w], [0.6, 0.3]], 0.08);
     const glow = round([[2.9, -w + 0.2], [len - 1.25, -w + 0.2], [len - 0.45, 0], [len - 1.25, w - 0.2], [2.9, w - 0.2]], 0.05);
     flatHand(p, z, union(body, circle(0, 0, hour ? 1.6 : 1.25, 64), rect(-2.4, -0.3, 0, 0.3)), glow, bore, g, M.casePolished);
   }
-  if (!hour && !through) p.turn([[0.5, z - 0.08], [0.7, z]], style === 'leaf' ? M.blued : M.casePolished, g, 0.05);
+  if (!hour && !through) p.turn([[0.5, z - 0.08], [0.7, z]], metal, g, 0.05);
   p.update = (a) => { g.rotation.z = hour ? a.hour : a.cannon; };
   return p;
 }
@@ -130,7 +130,7 @@ export const hourHand = (x: Ctx) => mainHand(x, 'hourHand');
 export const minuteHand = (x: Ctx) => mainHand(x, 'minuteHand');
 
 export function secondHand(x: Ctx) {
-  const { M } = x, S = x.at('fourth'), z = x.Z.second, metal = x.L.dial.hands === 'leaf' ? M.blued : M.casePolished;
+  const { M } = x, S = x.at('fourth'), z = x.Z.second, metal = x.dial.blued ? M.blued : M.casePolished;
   const p = new Part('secondHand', x, S, DOWN, z);
   const g = p.shaft(S);
   if (Math.hypot(...S) < 1) {

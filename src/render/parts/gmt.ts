@@ -269,9 +269,9 @@ export function gmtWheel(x: Ctx) {
   return p;
 }
 
-/** Green sunray dial. The outer ring counts 24 hours: cream by day, dark by night. */
+/** Sunray dial, green unless another colour is chosen. The outer ring counts 24 hours: cream by day, dark by night. */
 export function dial(x: Ctx) {
-  const { M, Z } = x, look = x.L.dial, z = Z.dial, ink = look.ink, face = M.dials.green, p = new Part('dial', x, [0, 0], D, z), window: Ring = round([[-1.28, 13.5], [1.28, 13.5], [1.28, 16.45], [-1.28, 16.45]], 0.12);
+  const { M, Z } = x, look = x.dial, z = Z.dial, ink = look.ink, face = M.dials[look.face], p = new Part('dial', x, [0, 0], D, z), window: Ring = round([[-1.28, 13.5], [1.28, 13.5], [1.28, 16.45], [-1.28, 16.45]], 0.12);
   p.solid(cut(circle(0, 0, 18.1, 240), circle(0, 0, 1.75, 48), window), z, Z.dialBack, slots(M.rhodium, face.main, face.main, M.rhodium), { top: 0, bottom: 0.02 });
   p.solid(cut(round([[-1.62, 13.16], [1.62, 13.16], [1.62, 16.79], [-1.62, 16.79]], 0.2), window), z - 0.12, z + 0.01, slots(M.casePolished), { top: 0, bottom: 0.08 });
   for (let h = 0; h < 12; h++) {
@@ -287,13 +287,13 @@ export function dial(x: Ctx) {
     const ring = (r0: number, r1: number, a0: number, a1: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.arc(0, 0, r1, a0, a1); g.arc(0, 0, r0, a1, a0, true); g.closePath(); g.fill(); };
     // 6 o'clock in the morning is at the right, 18 at the left.
     const dusk = Math.PI - 7.5 * DEG;
-    ring(15.35, 17.42, 0, dusk, '#e9dfc4'); ring(15.35, 17.42, dusk, TAU, '#062218');
+    ring(15.35, 17.42, 0, dusk, '#e9dfc4'); ring(15.35, 17.42, dusk, TAU, look.night);
     g.clearRect(13.3, -1.5, 3.3, 3);
     g.strokeStyle = ink; g.lineWidth = 0.06; g.beginPath(); g.arc(0, 0, 15.35, 0, TAU); g.stroke();
     for (let i = 0; i < 48; i++) {
       const h = i / 2, a = (h / 24) * TAU, day = h > 6 && h < 18, half = i % 2 === 1;
       if (Math.abs(h - 6) < 0.9) continue;
-      g.save(); g.rotate(a); g.fillStyle = g.strokeStyle = day ? '#0a2f22' : ink;
+      g.save(); g.rotate(a); g.fillStyle = g.strokeStyle = day ? look.night : '#f1ead6';
       if (!half && h % 2 === 0) {
         if (h === 0) { g.fillStyle = '#e2570f'; }
         g.font = `600 1.36px ${FONT}`; if (day && h > 7 && h < 17) { g.translate(0, -16.38); g.rotate(Math.PI); g.fillText(String(h), 0, 0.06); } else g.fillText(String(h || 24), 0, -16.32);

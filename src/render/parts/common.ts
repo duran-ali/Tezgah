@@ -1,3 +1,4 @@
+import { dress, ownTone, type Dress } from '../tones';
 import { Group, Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import type { Angles, Movement } from '../../sim/movement';
 import type { AxisName, Calibre, GearName, PartId } from '../../sim/calibre';
@@ -11,7 +12,9 @@ import { layoutOf, type Heights, type Layout } from '../layout';
 export class Ctx {
   readonly L: Layout;
   readonly Z: Heights;
-  constructor(readonly c: Calibre, readonly M: Materials) { this.L = layoutOf(c); this.Z = this.L.Z; }
+  /** Colours of the dial and hands to build. */
+  dial: Dress;
+  constructor(readonly c: Calibre, readonly M: Materials) { this.L = layoutOf(c); this.Z = this.L.Z; this.dial = dress(this.L.dial, ownTone(this.L.dial)); }
   at(a: AxisName) { return this.c.axis(a); }
   teeth(g: GearName) { return this.c.teeth(g); }
   pitch(g: GearName) { return this.c.pitch[g]!; }

@@ -4,6 +4,7 @@ import { calibre } from '../sim/calibres';
 import { ALL_CAPS, Movement } from '../sim/movement';
 import type { Materials } from './materials';
 import type { Stage } from './stage';
+import type { Tone } from './tones';
 import { Watch } from './watch';
 
 /** Part of the picture the watch may fill, as fractions of the frame from its middle: [x, y, half width, half height]. */
@@ -55,9 +56,9 @@ export class Showcase {
   private stage: Stage | null = null;
   private fitted = ''; private wide = true; private open = { dist: 200, aside: [0, 0] as [number, number] }; private shut = this.open; private fits = [this.open];
 
-  constructor(M: Materials, id: CalibreId) {
+  constructor(M: Materials, id: CalibreId, tone?: Tone) {
     const cal = calibre(id);
-    this.watch = new Watch(M, cal);
+    this.watch = new Watch(M, cal, tone);
     for (const p of cal.parts) this.watch.build(p.id);
     this.watch.attach(); for (const p of cal.parts) this.watch.show(p.id);
     this.watch.bracelet.object.visible = true; // as built: open, curving away behind the dial

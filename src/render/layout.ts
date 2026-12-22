@@ -24,7 +24,7 @@ export type Heights = { [K in keyof typeof Z_HAND]: (typeof Z_HAND)[K] extends n
 
 export interface BridgeShape { outline: Region; screws: Vec2[] }
 export interface DialStyle {
-  face: 'blue' | 'enamel' | 'silver' | 'black' | 'green' | 'opaline';
+  face: 'blue' | 'enamel' | 'silver' | 'black' | 'green' | 'opaline' | 'burgundy' | 'salmon';
   ink: string;
   markers: 'baton' | 'thin' | 'arabic' | 'lume';
   hands: 'dauphine' | 'slim' | 'leaf' | 'lume';

@@ -8,6 +8,7 @@ import p7750 from '../assets/7750.webp';
 import type { CalibreId } from '../sim/calibre';
 import { CALIBRE_IDS, spec } from '../sim/calibres';
 import { el } from '../ui/dom';
+import { TONES, TONE_IDS, type Tone } from '../render/tones';
 import type { Account } from './account';
 import { explain, PAGE, type Comment } from './backend';
 import { HAND_BONUS, nextRank, POINTS, rank, RANKS, total, worth } from './points';
@@ -30,6 +31,8 @@ export interface Host {
   /** The same for the chosen movement on the poster. */
   expandPoster(): void;
   zoomPoster(f: number): void;
+  tone(id: CalibreId): Tone;
+  paint(tone: Tone): void;
   /** Dragging slides the picture, or turns the watch again. */
   slideHero(): void;
 }
@@ -61,6 +64,9 @@ export class Home {
   private readonly views = el('div.look', { role: 'group', 'aria-label': 'Görünüm' }, this.slidePoster,
     ...([['Uzaklaş', '−', 1 / 1.45], ['Yaklaş', '+', 1.45]] as const).map(([label, sign, f]) => el('button.quiet', { type: 'button', 'aria-label': label, onclick: () => this.host.zoomPoster(f) }, sign)));
   private readonly line = el('p');
+  private readonly tones = el('div.tones', { role: 'group', 'aria-label': 'Kadran rengi' }, el('span', { 'aria-hidden': 'true' }, 'Kadran'),
+    ...TONE_IDS.map((t) => el('button', { type: 'button', 'data-tone': t, title: TONES[t].name, 'aria-label': `${TONES[t].name} kadran`, style: `--tone: ${TONES[t].css}`, onclick: () => { this.host.paint(t); this.painted(); } })));
+  private painted() { const now = this.host.tone(this.host.current); for (const b of this.tones.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tone === now)); }
   private oldest: Comment | undefined;
   private signedAs: string | null | undefined;
 
@@ -105,10 +111,11 @@ export class Home {
       el('h2', {}, el('span.sr', {}, `${id}. `), 'Bu saati sen kuracaksın'),
       this.line,
       el('dl.facts', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
+      this.tones,
       el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => host.enter(false) }, n ? `Devam et (${n}/${all})` : 'Atölyeye gir'),
         n ? el('button.quiet', { type: 'button', onclick: () => host.enter(true) }, 'Baştan başla') : null,
         this.apart, this.turn, this.views));
-    this.opened(this.open);
+    this.opened(this.open); this.painted();
     this.poster.querySelector('.picker')!.replaceChildren(...CALIBRE_IDS.map((c) => el('button', { type: 'button', 'data-calibre': c, 'aria-pressed': String(c === id), onclick: () => void this.choose(c, true) }, c)));
     this.catalogue.replaceChildren(...CALIBRE_IDS.map((c) => {
       const o = spec(c), got = done[c], part = host.progress(c);
