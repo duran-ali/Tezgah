@@ -43,7 +43,7 @@ export class Assembly {
   }
 
   capabilities(): Capabilities {
-    const driven = this.has('ratchet');
+    const driven = this.has(...(this.cal.spec.windParts ?? ['ratchet']));
     return {
       canWind: driven,
       canSet: this.has(...this.cal.spec.setParts),

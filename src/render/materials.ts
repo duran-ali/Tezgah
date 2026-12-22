@@ -45,6 +45,7 @@ export function createMaterials() {
         sub: azure(0x0a1b3e, 0.85, 0.3),
       },
       silver: { main: sunray(0xd9dbdc, 0.75, 0.42), sub: azure(0xc9cbcd, 0.75, 0.34) },
+      green: { main: sunray(0x0a3d2c, 0.88, 0.36), sub: azure(0x08301f, 0.85, 0.32) },
       black: { main: dark(sunray(0x08090b, 0.3, 0.42)), sub: dark(azure(0x08090b, 0.3, 0.36)) },
       // Fired enamel: white, glassy, no metal under the surface.
       enamel: {
@@ -54,6 +55,7 @@ export function createMaterials() {
     },
     dateRing: new MeshPhysicalMaterial({ color: 0xe8e8e4, roughness: 0.55, envMapIntensity: 0.7 }),
     steelBrushed: metal(0xc9ccd0, 0.27, { normalMap: tile(brush, 3, 2), normalScale: new Vector2(0.6, 0.6) }),
+    orange: new MeshPhysicalMaterial({ color: 0xe2570f, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.1, envMapIntensity: 0.7 }),
     lume: new MeshPhysicalMaterial({ color: 0xe9ecdf, roughness: 0.7 }),
     caseBrushed: metal(0xc6c8cb, 0.3, { normalMap: tile(brush, 14, 5), normalScale: new Vector2(0.9, 0.9) }),
     linkBrushed: metal(0xc6c8cb, 0.28, { normalMap: tile(brush, 14, 5, Math.PI / 2), normalScale: new Vector2(0.9, 0.9) }),

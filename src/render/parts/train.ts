@@ -19,13 +19,16 @@ export function pinion(p: Part, g: Group, key: GearName, z0: number, z1: number,
   p.solid(bore ? cut(teeth, circle(0, 0, bore, 32)) : region(teeth), z0, z1, slots(M.steelPolished, M.steelPolished, M.polished, M.steelPolished), { top: 0.04, bottom: 0.04 }, g);
 }
 
+/** Upper end of the arbors in an automatic. */
+const tip = (x: Ctx) => x.Z.bridge - 0.14;
+
 /** First wheel of the 2824-2's train: takes the barrel's torque around the centre. */
 export function greatWheel(x: Ctx) {
   const p = new Part('greatWheel', x, x.at('great'), UP, 1.5);
   const g = p.shaft(x.at('great'));
   toothed(p, g, 'greatWheel', [0.85, 1.0], { hub: 1.7, rim: 0.55, arm: 0.6 });
   pinion(p, g, 'greatPinion', 1.08, 2.3);
-  p.turn([[0.12, 0.4], [0.12, 0.72], [0.55, 0.76], [0.55, 2.42], [0.12, 2.46], [0.12, 3.56]], p.M.steelPolished, g, 0.02);
+  p.turn([[0.12, 0.4], [0.12, 0.72], [0.55, 0.76], [0.55, 2.42], [0.12, 2.46], [0.12, tip(x)]], p.M.steelPolished, g, 0.02);
   p.update = (a) => { g.rotation.z = a.great; };
   return p;
 }
@@ -36,7 +39,7 @@ export function thirdWheel(x: Ctx) {
   if (auto) {
     // The pinion is as long as the plate is thick: it also turns the hands' wheel on the dial side.
     pinion(p, g, 'thirdPinion', -0.28, 1.08);
-    p.turn([[0.12, -0.52], [0.12, -0.32], [0.4, -0.3], [0.4, 2.66], [0.12, 2.7], [0.12, 3.56]], p.M.steelPolished, g, 0.02);
+    p.turn([[0.12, -0.52], [0.12, -0.32], [0.4, -0.3], [0.4, 2.66], [0.12, 2.7], [0.12, tip(x)]], p.M.steelPolished, g, 0.02);
   } else {
     pinion(p, g, 'thirdPinion', 1.98, 2.62);
     p.turn([[0.12, 0.4], [0.12, 0.72], [0.3, 0.76], [0.3, 2.66], [0.12, 2.72], [0.12, 3.36]], p.M.steelPolished, g, 0.02);
@@ -50,7 +53,7 @@ export function fourthWheel(x: Ctx) {
   if (x.c.spec.automatic) {
     toothed(p, g, 'fourthWheel', x.Z.fourth, { hub: 0.9, rim: 0.42, arm: 0.36, collet: 0.5 });
     pinion(p, g, 'fourthPinion', 2.38, 2.68);
-    p.turn([[0.13, -2.92], [0.2, -2.6], [0.2, 2.3], [0.3, 2.34], [0.3, 3.0], [0.12, 3.04], [0.12, 3.56]], p.M.steelPolished, g, 0.02);
+    p.turn([[0.13, x.Z.second - 0.06], [0.2, x.Z.second + 0.26], [0.2, 2.3], [0.3, 2.34], [0.3, 3.0], [0.12, 3.04], [0.12, tip(x)]], p.M.steelPolished, g, 0.02);
   } else {
     toothed(p, g, 'fourthWheel', x.Z.fourth, { hub: 0.9, rim: 0.48, arm: 0.4 });
     pinion(p, g, 'fourthPinion', 0.92, 1.42);
@@ -90,7 +93,7 @@ export function escapeWheel(x: Ctx) {
   p.solid(cut(clubTeeth(x), ...spokeWindows(4, 0.62, R * 0.655, 0.3, 0.18)), Z.escape[0], Z.escape[1], slots(M.steelPolished, M.steelGrained(3.2), M.polished, M.steelPolished), { top: 0.02, bottom: 0.02 }, g);
   if (auto) {
     pinion(p, g, 'escapePinion', 2.7, 3.0);
-    p.turn([[0.1, 0.4], [0.1, 0.72], [0.22, 0.78], [0.22, 3.04], [0.1, 3.06], [0.1, 3.56]], M.steelPolished, g, 0.02);
+    p.turn([[0.1, 0.4], [0.1, 0.72], [0.22, 0.78], [0.22, 3.04], [0.1, 3.06], [0.1, tip(x)]], M.steelPolished, g, 0.02);
   } else {
     pinion(p, g, 'escapePinion', 1.28, 2.0);
     p.turn([[0.1, 0.4], [0.1, 0.72], [0.22, 0.78], [0.22, 2.5], [0.1, 2.55], [0.1, 3.36]], M.steelPolished, g, 0.02);

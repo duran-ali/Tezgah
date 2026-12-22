@@ -7,9 +7,9 @@ import { canvasTexture } from '../textures';
 import { DOWN, Part, UP, type Ctx } from './common';
 
 const SUB_R = 4.35;
-const FONT = '"Archivo Variable", Arial, sans-serif';
+export const FONT = '"Archivo Variable", Arial, sans-serif';
 /** Dial angle (clockwise from 12) to the movement frame: 12 is +x and 3 is +y. */
-const at = (deg: number, r: number): P => [r * Math.cos(deg * DEG), r * Math.sin(deg * DEG)];
+export const at = (deg: number, r: number): P => [r * Math.cos(deg * DEG), r * Math.sin(deg * DEG)];
 
 /** Flat print seen from the dial side. `px` = pixels per mm. */
 export function print(w: number, h: number, px: number, dialSide: boolean, draw: (g: CanvasRenderingContext2D) => void, metal = false) {
@@ -101,7 +101,7 @@ function hand(p: Part, z: number, tail: P[], blade: P[], bore: number, hub: numb
   p.solid(cut(circle(0, 0, hub, 64), circle(0, 0, bore, 32)), z - 0.04, z + 0.14, M, { top: 0, bottom: 0.05 }, to);
 }
 /** Flat hand cut from sheet, with an optional luminous insert. */
-function flatHand(p: Part, z: number, shape: Region, lume: Ring | null, bore: number, to: Group, metal: Material) {
+export function flatHand(p: Part, z: number, shape: Region, lume: Ring | null, bore: number, to: Group, metal: Material) {
   p.solid(cut(shape, circle(0, 0, bore, 32), ...(lume ? [lume] : [])), z, z + 0.14, slots(metal), { top: 0, bottom: 0.05 }, to);
   if (lume) p.solid(region(lume), z + 0.03, z + 0.12, slots(p.M.lume), { top: 0 }, to);
 }
@@ -160,7 +160,7 @@ export function caseBack(x: Ctx) {
   const p = new Part('caseBack', x, [0, 0], UP, 5 + x.Z.back), up = p.shaft([0, 0]), S = x.c.spec; up.position.z = x.Z.back;
   const notches = Array.from({ length: 6 }, (_, i) => rotate(rect(18.9, -0.9, 23, 0.9), (i * TAU) / 6 + 0.26));
   p.solid(cut(circle(0, 0, 20.3, 220), circle(0, 0, 16.4, 200), ...notches), 4.32, 5.45, slots(M.casePolished, M.casePolished, M.casePolished, M.casePolished), { top: 0.4 }, up);
-  p.solid(cut(circle(0, 0, 18.4, 200), circle(0, 0, 16.9, 200)), 3.6, 4.32, slots(M.caseBrushed), { top: 0 }, up);
+  p.solid(cut(circle(0, 0, 18.4, 200), circle(0, 0, x.L.backSeat ?? 16.9, 200)), 3.6, 4.32, slots(M.caseBrushed), { top: 0 }, up);
   const art = print(41, 41, 40, false, (g) => {
     g.fillStyle = '#4a4d52'; g.font = '600 0.95px "Archivo Variable", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const text = `CALIBRE ${S.id}   ·   ${S.jewels} JEWELS   ·   ${S.beatsPerHour.toLocaleString('en-US')} A/H   ·   ${S.reserveHours} H POWER RESERVE   ·   `;

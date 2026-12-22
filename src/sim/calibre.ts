@@ -21,7 +21,10 @@ export type PartId =
   // 2824-2
   | 'correctorLever' | 'greatWheel' | 'stopLever'
   | 'autoBridge' | 'autoDriver' | 'reduction' | 'auxReverser' | 'reverser' | 'autoFrame' | 'rotor'
-  | 'dateCorrector' | 'dateRing' | 'dateWheel' | 'minuteBridge' | 'dateJumper' | 'datePlate' | 'dialRing';
+  | 'dateCorrector' | 'dateRing' | 'dateWheel' | 'minuteBridge' | 'dateJumper' | 'datePlate' | 'dialRing'
+  // 2893-2
+  | 'crownIdler' | 'ratchetIdler' | 'clickPlate' | 'autoIdler' | 'twin' | 'rotorBearing'
+  | 'dateHolder' | 'dateGear' | 'hourStar' | 'gmtCorrector' | 'gmtWheel' | 'gmtHand';
 
 export interface Part {
   id: PartId;
@@ -45,7 +48,7 @@ export const SHAFTS = [
   'dateGear', 'dateWheel', 'corrector',
   'autoDriver', 'reduction', 'reverserLow', 'auxLow', 'rotor', 'reverserUp', 'auxUp',
   // 2893-2
-  'gmt',
+  'gmt', 'crownIdler', 'ratchetIdler', 'autoIdler', 'twin', 'reverserB', 'hourDriver', 'hourStar', 'gmtCorrector',
   // 7750
   'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
 ] as const;
@@ -54,7 +57,8 @@ export type Shaft = (typeof SHAFTS)[number];
 export type AxisName =
   | 'centre' | 'barrel' | 'third' | 'fourth' | 'escape' | 'pallet' | 'balance' | 'crownWheel' | 'click'
   | 'minute' | 'intermediate' | 'setting' | 'settingLever' | 'yoke'
-  | 'great' | 'dateGear' | 'dateWheel' | 'corrector' | 'autoDriver' | 'reduction' | 'reverser' | 'aux';
+  | 'great' | 'dateGear' | 'dateWheel' | 'corrector' | 'autoDriver' | 'reduction' | 'reverser' | 'aux'
+  | 'crownIdler' | 'ratchetIdler' | 'autoIdler' | 'twin' | 'hourStar' | 'gmtCorrector';
 
 export type GearName =
   | 'barrel' | 'centrePinion' | 'centreWheel' | 'thirdPinion' | 'thirdWheel' | 'fourthPinion' | 'fourthWheel'
@@ -62,7 +66,9 @@ export type GearName =
   | 'setting' | 'intermediate' | 'greatPinion' | 'greatWheel' | 'drivingWheel'
   | 'dateGear' | 'datePinion' | 'dateWheel' | 'corrector'
   | 'driverPinion' | 'driverWheel' | 'reductionPinion' | 'reductionWheel' | 'reverserPinion'
-  | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp';
+  | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp'
+  | 'crownIdler' | 'ratchetIdler' | 'ratchetIdlerPinion' | 'autoIdler' | 'autoIdlerPinion' | 'auxPinion' | 'twinSmall' | 'twinLarge' | 'reverserB'
+  | 'hourUpper' | 'hourDriver' | 'hourStar' | 'gmtWheel' | 'gmtCorrector' | 'gmtCorrectorPinion';
 
 export interface Gear { z: number; axis: AxisName; shaft: Shaft }
 /** Functions beyond winding, setting and running. */
@@ -100,6 +106,10 @@ export interface CalibreSpec {
   day?: boolean;
   chronograph?: boolean;
   hacking?: boolean;
+  /** Days and hours the quick-set moves per turn of the corrector, where they are not the usual ones. */
+  quick?: { days: number; hours: number; /** A wheel stands between the setting wheel and the corrector. */ idler?: boolean };
+  /** Parts that must be in place before the spring can be wound and drive the train; the ratchet wheel alone when left out. */
+  windParts?: PartId[];
   /** Parts that must be in place before the crown moves the hands. */
   setParts: PartId[];
   /** Parts each extra function needs before it works. */
@@ -144,7 +154,7 @@ export class Calibre {
     const hour = this.solve({ fourth: 60 * TAU });
     this.barrelHours = TAU / Math.abs(hour.barrel!);
     this.windTurns = spec.reserveHours / this.barrelHours;
-    this.rotorRatio = spec.automatic ? 1 / Math.abs(this.solve({ arbor: 1 }).reverserLow! * (this.teeth('reverserUp') / this.teeth('rotor'))) : 0;
+    this.rotorRatio = spec.automatic ? Math.abs(this.solve({ rotor: 1 }).reverserUp! / this.solve({ arbor: 1 }).reverserLow!) : 0;
     this.escapement = escapement(spec, dist(this.axis('pallet'), this.axis('balance')));
     this.spring = mainspring(spec.spring, this.windTurns);
   }
