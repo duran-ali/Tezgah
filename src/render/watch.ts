@@ -27,8 +27,8 @@ export class Watch {
 
   private readonly x: Ctx;
 
-  constructor(readonly M: Materials, readonly cal: Calibre) {
-    this.x = new Ctx(cal, M);
+  constructor(readonly M: Materials, readonly cal: Calibre, open = false) {
+    this.x = new Ctx(cal, M, open);
     // Movement axes to world: crown (+y) to the right, 12 o'clock (+x) towards the viewer, bridges (+z) up.
     this.frame.matrixAutoUpdate = false;
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
@@ -101,7 +101,7 @@ export class Watch {
     this.pull += (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06));
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
     // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.
-    if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
+    if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.x.open || this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
     const a = m.angles();
     for (const id of this.shown) this.parts.get(id)!.update?.(a, m, this.pull);
   }

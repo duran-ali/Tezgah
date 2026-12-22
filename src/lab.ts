@@ -5,6 +5,7 @@ import type { CalibreId, PartId } from './sim/calibre';
 import { calibre } from './sim/calibres';
 import { ALL_CAPS, Movement } from './sim/movement';
 import { createMaterials } from './render/materials';
+import { Film } from './render/film';
 import { Stage } from './render/stage';
 import { Watch } from './render/watch';
 import { workshop } from './render/workshop';
@@ -12,11 +13,12 @@ import { workshop } from './render/workshop';
 await document.fonts.load('600 20px "Archivo Variable"');
 const stage = new Stage(document.getElementById('s')!);
 const cal = calibre((new URLSearchParams(location.search).get('c') ?? '6497-1') as CalibreId), PARTS = cal.parts;
-const M = createMaterials(), watch = new Watch(M, cal), m = new Movement(cal);
+const M = createMaterials(), watch = new Watch(M, cal, new URLSearchParams(location.search).has('open')), m = new Movement(cal);
 const bench = workshop(M); stage.bench = bench; stage.scene.add(bench, watch.root);
 for (const p of PARTS) watch.build(p.id);
 watch.attach();
 m.caps = ALL_CAPS(cal);
+let film: Film | null = null;
 Object.assign(window, {
   lab: {
     m, watch, stage,
@@ -33,6 +35,8 @@ Object.assign(window, {
       stage.controls.enableDamping = false; stage.ambientOcclusion = true; stage.render(0);
     },
     Vector3,
+    /** One moment of the welcome film. */
+    film(t: number, wide = true) { bench.visible = watch.root.visible = false; if (!film) { film = new Film(M); stage.scene.add(film.watch.root); film.step(9, stage, wide); } stage.film = true; stage.ambientOcclusion = true; film.time = t - 1 / 60; film.step(1 / 60, stage, wide); stage.render(0); return stage.renderer.domElement.toDataURL(); },
   },
 });
 document.title = 'ready';

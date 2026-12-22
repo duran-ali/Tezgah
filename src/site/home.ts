@@ -22,12 +22,19 @@ export interface Host {
   pick(id: CalibreId): Promise<void>;
   enter(fresh: boolean): void;
   flip(): 'back' | 'dial';
+  /** Stops or starts the welcome film; returns whether it plays. */
+  play(): boolean;
 }
 
-/** The front page: a poster for the chosen movement, then the catalogue, points, comments and the counter. */
+/** The front page: the welcome film, a poster for the chosen movement, then the catalogue, points, comments and the counter. */
 export class Home {
   readonly numeral = el('p.numeral', { 'aria-hidden': 'true' });
-  readonly poster = el('section.poster', { 'aria-label': 'Seçili mekanizma' });
+  /** Pictures left behind while the one live canvas is on the other screen. */
+  readonly stills = { film: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
+  readonly welcome = el('section.welcome', { 'aria-label': 'Karşılama' });
+  private readonly detail = el('p.detail', { 'aria-hidden': 'true' });
+  private readonly playing = el('button.quiet', { type: 'button', onclick: () => this.host.play() });
+  readonly poster = el('section.poster', { id: 'sec', 'aria-label': 'Seçili mekanizma' });
   readonly page = el('div.page');
   private readonly who = el('button.who', { type: 'button', onclick: () => this.account.open() });
   private readonly catalogue = el('ul.catalogue');
@@ -45,7 +52,11 @@ export class Home {
     const at = (id: string, label: string) => el('a', { href: `#${id}` }, label);
     const head = el('header.top', {}, el('strong', {}, 'Saat Atölyesi'),
       el('nav', { 'aria-label': 'Sayfa' }, at('mekanizmalar', 'Mekanizmalar'), at('ustalar', 'Puanlar'), at('yorumlar', 'Yorumlar')), this.who);
-    this.poster.append(head, el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
+    this.welcome.append(this.stills.film, el('div.shade'), el('div.front', {}, head,
+      el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
+        el('p.sr', {}, 'Arka planda bir otomatik saat kendi ekseninde dönüyor. Önde kadranı, arkada cam kapağın altında çalışan mekanizması görünüyor.'),
+        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.playing)), this.detail));
+    this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
       s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar, yorumlar ve sayaç yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
       el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Dört mekanizma seni bekliyor'), this.catalogue),
@@ -72,7 +83,7 @@ export class Home {
     const n = host.progress(id), all = S.parts.length;
     const facts: [string, string][] = [['Çap', `${number(S.diameter)} mm`], ['Kurma', S.automatic ? 'Otomatik' : 'Elle'], ['Vuruş', `${number(S.beatsPerHour)} / saat`], ['Güç', `${S.reserveHours} saat`], ['Taş', String(S.jewels)]];
     this.poster.querySelector('.pitch')!.replaceChildren(
-      el('h1', {}, el('span.sr', {}, `Saat Atölyesi, ${id}. `), 'Bu saati sen kuracaksın'),
+      el('h2', {}, el('span.sr', {}, `${id}. `), 'Bu saati sen kuracaksın'),
       el('p', {}, S.tagline),
       el('dl.facts', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
       el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => host.enter(false) }, n ? `Devam et (${n}/${all})` : 'Atölyeye gir'),
@@ -90,12 +101,18 @@ export class Home {
     if (this.signedAs !== undefined && this.signedAs !== as) { void this.loadMasters(); void this.loadComments(true); }
     this.signedAs = as;
   }
-  get textHeight() { return [...this.poster.children].slice(1).reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
+  get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
+  /** Names the part the film is showing. The words stay while they fade out. */
+  caption(d: { name: string; text: string } | null) {
+    this.detail.classList.toggle('on', !!d);
+    if (d && this.detail.dataset.name !== d.name) { this.detail.dataset.name = d.name; this.detail.replaceChildren(el('b', {}, d.name), d.text); }
+  }
+  set plays(on: boolean) { this.playing.textContent = on ? 'Filmi durdur' : 'Filmi oynat'; }
   /** The poster always opens on the dial. */
   reset() { this.side = 'dial'; }
   private get turnLabel() { return this.side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }
   private async choose(id: CalibreId, keep: boolean) {
-    if (!keep) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (!keep) this.poster.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     await this.host.pick(id);
     this.poster.querySelector<HTMLElement>('.picker [aria-pressed="true"]')?.focus({ preventScroll: true });
   }

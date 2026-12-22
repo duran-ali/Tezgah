@@ -19,6 +19,16 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   if (part === 'site') {
     const fill = (l, v) => p.getByLabel(l, { exact: true }).fill(v), points = () => p.locator('.score b').innerText();
     await p.evaluate(() => { const s = window.saat.debug.stage; s.render = () => {}; });
+    // The welcome film plays, stops on request, leaves the stage to the poster and comes back.
+    const film = () => p.evaluate(() => ({ t: window.saat.debug.film.time, on: document.documentElement.classList.contains('filming') })), wait = (ms) => p.waitForTimeout(ms);
+    await p.waitForFunction(() => window.saat.debug.film.time > 0.2); assert.equal((await film()).on, true);
+    await p.evaluate(() => { window.saat.debug.film.time = 30; }); await p.locator('.detail.on', { hasText: 'Balans' }).waitFor();
+    await p.getByRole('button', { name: 'Filmi durdur' }).click(); await wait(150); const held = (await film()).t; await wait(400); assert.equal((await film()).t, held);
+    await p.getByRole('button', { name: 'Filmi oynat' }).click(); await p.waitForFunction((t) => window.saat.debug.film.time > t, held);
+    await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => !document.documentElement.classList.contains('filming')); assert.equal(await p.evaluate(() => window.saat.debug.watch.root.visible && !window.saat.debug.film.watch.root.visible), true);
+    await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForFunction(() => document.documentElement.classList.contains('filming'));
+    { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await q.getByRole('button', { name: 'Filmi oynat' }).waitFor();
+      const t = () => q.evaluate(() => window.saat.debug.film.time), a = await t(); await q.waitForTimeout(400); assert.equal(await t(), a); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth), 420); await q.close(); }
     // The poster changes with the movement.
     await p.locator('.picker').getByRole('button', { name: '7001' }).click(); await p.waitForFunction(() => document.documentElement.dataset.calibre === '7001');
     await p.getByRole('button', { name: 'Mekanizmayı göster' }).click(); await p.getByRole('button', { name: 'Kadranı göster' }).waitFor();

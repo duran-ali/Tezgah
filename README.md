@@ -9,6 +9,8 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA/Peseux 7001 | Elle kurmalı | 23,3 mm | 21.600 | 57 sa | 36 | 2,5 mm incelik |
 | ETA 2824-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 50 | Rotor, tarih, saniye durdurma |
 
+Ana sayfa bir karşılama filmiyle açılır: çelik bilezikli bir 2824-2 kendi ekseninde döner, kamera kadrandan cam arka kapağın altındaki çalışan mekanizmaya kadar ayrıntılara yaklaşıp uzaklaşır.
+
 Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye girer ve yorum yazar.
 
 ## Çalıştırma
@@ -51,6 +53,8 @@ Bu değerler boşken atölye çalışır, üyelik bölümleri "yakında" der. Yo
 - `src/sim/calibres`: her mekanizmanın verisi (eksenler, dişler, parça sırası, metinler). Yeni bir mekanizma buradan başlar.
 - `src/geo`: dişli, köprü ve tornalanmış parça geometrisi.
 - `src/render/layout.ts`: köprü biçimleri, yükseklikler ve kadran, mekanizma başına.
+- `src/render/film.ts`: karşılama filmi. Süre, açı, uzaklık ve bakılan parça `KEYS` listesinde, yazılar `DETAILS` listesindedir.
+- `src/render/openwork.ts`: filmdeki saatin oyulmuş köprüleri. `src/render/parts/bracelet.ts`: çelik bilezik.
 - `src/render`: malzemeler, ışık, parçaların 3D modelleri, yerleştirme animasyonları.
 - `src/ui`: atölye ekranı, parça tepsisi, talimatlar, kumandalar.
 - `src/site`: ana sayfa, hesap, yorumlar, puanlar ve sunucu bağlantısı.
@@ -66,6 +70,7 @@ Puanı sunucu belirler ve her mekanizmayı bir kez sayar. Montajın gerçekten y
 
 Basitleştirilenler:
 
+- Karşılamadaki 2824-2'nin köprüleri içi görünsün diye oyulmuştur. Dişliler ve çalışma düzeni aynıdır. Kasa, kadran ve bilezik bizim çizimimizdir, bir markanın modelini göstermez.
 - Bütün mekanizmalar ekranda aynı boyda görünür. Gerçek çaplar yukarıdaki tablodadır.
 - Köprü biçimleri ve parça yükseklikleri yaklaşıktır. 7001'in katmanları görülebilsin diye gerçeğinden kalındır.
 - Kurma pinyonu ile kayar pinyonun diş sayılarını biz seçtik.

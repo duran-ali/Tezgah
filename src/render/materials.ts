@@ -56,6 +56,7 @@ export function createMaterials() {
     steelBrushed: metal(0xc9ccd0, 0.27, { normalMap: tile(brush, 3, 2), normalScale: new Vector2(0.6, 0.6) }),
     lume: new MeshPhysicalMaterial({ color: 0xe9ecdf, roughness: 0.7 }),
     caseBrushed: metal(0xc6c8cb, 0.3, { normalMap: tile(brush, 14, 5), normalScale: new Vector2(0.9, 0.9) }),
+    linkBrushed: metal(0xc6c8cb, 0.28, { normalMap: tile(brush, 14, 5, Math.PI / 2), normalScale: new Vector2(0.9, 0.9) }),
     casePolished: metal(0xe3e5e8, 0.06),
     glass: new MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.045, clearcoat: 1, clearcoatRoughness: 0.02, ior: 1.77, depthWrite: false, envMapIntensity: 0.55 }),
     ghost: new MeshPhysicalMaterial({ color: 0xbfd6e2, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.055, depthWrite: false }),

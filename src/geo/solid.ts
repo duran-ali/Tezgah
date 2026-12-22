@@ -25,6 +25,24 @@ class Builder {
 }
 interface V { p: number[]; n: number[]; u: number; w: number }
 
+const ringArea = (r: Ring) => r.reduce((t, c, i) => { const e = r[(i + 1) % r.length]!; return t + (c[0] * e[1] - e[0] * c[1]) / 2; }, 0);
+/**
+ * Triangles over an outline with holes. Ear clipping sometimes closes a hole, depending on which point is leftmost.
+ * The area gives that away, so the shape is turned a little and tried again.
+ */
+export function triangulate(rings: Ring[]): number[][] {
+  const flat = rings.flat(), want = rings.reduce((t, r) => t + ringArea(r), 0);
+  let best: number[][] = [], miss = Infinity;
+  for (const a of [0, 0.37, 1.13, 1.91, 2.77, 3.61, 4.49, 5.51]) {
+    const c = Math.cos(a), s = Math.sin(a), v = rings.map((r) => r.map(([x, y]) => new Vector2(x * c - y * s, x * s + y * c)));
+    const tris = ShapeUtils.triangulateShape(v[0]!, v.slice(1));
+    const off = Math.abs(want - tris.reduce((t, k) => t + Math.abs(ringArea(k.map((i) => flat[i]!) as Ring)), 0));
+    if (off < miss) { miss = off; best = tris; }
+    if (off < 1e-3 * want) break;
+  }
+  return best;
+}
+
 export interface ExtrudeOptions { top?: number; bottom?: number; crease?: number }
 
 /** Extrudes a region from z0 to z1 with separate chamfers (mm), so bevels can be polished on their own. */
@@ -36,8 +54,7 @@ export function extrude(reg: Region, z0: number, z1: number, { top = 0.05, botto
     const info = rings.map((r) => ringNormals(r, crease));
     for (const [z, d, up] of [[z1, top, true], [z0, bottom, false]] as const) {
       const pts = info.map((k) => k.ring.map((p, i) => [p[0] - k.mitre[i]![0] * d, p[1] - k.mitre[i]![1] * d] as P));
-      const v2 = pts.map((r) => r.map((p) => new Vector2(p[0], p[1])));
-      const tris = ShapeUtils.triangulateShape(v2[0]!, v2.slice(1));
+      const tris = triangulate(pts);
       const flat = pts.flat();
       const n = [0, 0, up ? 1 : -1];
       for (const t of tris) for (const i of up ? t : [t[0]!, t[2]!, t[1]!]) { const p = flat[i!]!; b.v(up ? FACE.top : FACE.bottom, [p[0], p[1], z], n, p[0], p[1]); }

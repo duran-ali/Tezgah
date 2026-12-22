@@ -15,7 +15,7 @@ export const BUILDERS: Record<PartId, (x: Ctx) => Part> = {
   intermediateWheel: keyless.intermediateWheel, minuteWheel: keyless.minuteWheel, jumper: keyless.jumper,
   escapeWheel: train.escapeWheel, thirdWheel: train.thirdWheel, fourthWheel: train.fourthWheel, centreWheel: train.centreWheel, trainBridge: train.trainBridge,
   barrel: power.barrel, mainspring: power.mainspring, arbor: power.arbor,
-  barrelBridge: (x) => { const p = power.barrelBridge(x); p.object.add(fin.bridgeEngraving(x)); return p; },
+  barrelBridge: (x) => { const p = power.barrelBridge(x); if (!x.open) p.object.add(fin.bridgeEngraving(x)); return p; },
   greatWheel: train.greatWheel, stopLever: power.stopLever, correctorLever: keyless.correctorLever,
   autoBridge: auto.autoBridge, autoDriver: auto.autoDriver, reduction: auto.reduction, reverser: auto.reverser, auxReverser: auto.auxReverser, autoFrame: auto.autoFrame, rotor: auto.rotor,
   dateCorrector: date.dateCorrector, dateRing: date.dateRing, dateWheel: date.dateWheel, minuteBridge: date.minuteBridge, dateJumper: date.dateJumper, datePlate: date.datePlate, dialRing: date.dialRing,

@@ -1,5 +1,6 @@
 import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
 import { Sound } from '../audio';
+import { Film, RESTING } from '../render/film';
 import { createMaterials } from '../render/materials';
 import { Stage } from '../render/stage';
 import { Watch } from '../render/watch';
@@ -35,7 +36,12 @@ export class App implements Host {
   private session!: Session;
   private account!: Account;
   private home!: Home;
-  private posterSeen = true;
+  private film!: Film;
+  /** What the canvas shows on the front page: the welcome film, the poster below it, or nothing further down. */
+  private scene: 'film' | 'poster' | 'none' = 'poster';
+  private playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** A stopped film is drawn only when something changed. */
+  private stale = true;
   /** Seconds the finished watch has run in this visit, and what that earned. */
   private proof = 0;
   private earned: { points: number; promoted: boolean } | null = null;
@@ -103,13 +109,16 @@ export class App implements Host {
     this.marker = new Mesh(new RingGeometry(1, 1.3), new MeshBasicMaterial({ color: 0x2fb6ea, transparent: true, depthTest: false, side: 2 }));
     this.marker.renderOrder = 10; this.marker.visible = false;
     const last = store.get(LAST) as CalibreId;
-    await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k})`; });
-    this.showMenu(); this.watch.snap(); this.stage.resize(); this.stage.settle();
+    await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k * 0.8})`; });
+    await pause();
+    this.film = new Film(this.M); this.film.watch.root.visible = false; this.stage.scene.add(this.film.watch.root);
+    if (!this.playing) this.film.time = RESTING;
+    bar.style.transform = 'scaleX(1)'; await pause();
+    this.showMenu(); this.watch.snap(); this.stage.settle();
     load.remove();
     this.session.onChange(() => { if (!this.inMenu) this.refresh(); });
     this.home.load();
-    // The poster is not drawn while it is scrolled out of sight.
-    new IntersectionObserver((e) => { this.posterSeen = e.at(-1)!.isIntersecting; }).observe(this.home.poster);
+    addEventListener('resize', () => { this.stale = true; });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
   }
@@ -180,8 +189,8 @@ export class App implements Host {
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
       el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dateLabel, this.dd.date));
     const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), this.title, btn('Ana sayfa', () => this.showMenu(), '.link'), this.count, this.meter);
-    this.stageBox.prepend(this.home.numeral);
-    this.root.append(el('div.shell', {}, head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters)), this.home.poster, this.home.page);
+    this.root.append(this.home.welcome, el('div.shell', {}, el('div.behind', {}, this.home.numeral, this.home.stills.poster), head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters), this.home.poster), this.home.page);
+    this.home.plays = this.playing;
   }
 
   private card(p: Part, c: HTMLCanvasElement) {
@@ -213,11 +222,11 @@ export class App implements Host {
     if (id === this.cal.id) return this.assembly.installed.size;
     try { return Math.min(spec(id).parts.length, (JSON.parse(store.get(keyOf(id)) ?? '{}') as { parts?: string[] }).parts?.length ?? 0); } catch { return 0; }
   }
-  private showMenu() {
+  private showMenu(choose = false) {
     if (this.drag) this.endDrag(false);
     this.inMenu = true; this.movement.winding = this.movement.shaking = false; this.setDir = 0;
-    document.documentElement.classList.add('home'); scrollTo(0, 0);
-    this.home.poster.hidden = this.home.page.hidden = this.home.numeral.hidden = false;
+    document.documentElement.classList.add('home');
+    this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = false;
     this.watch.setGlass(false);
     this.watch.clear(); for (const p of this.cal.parts) this.watch.show(p.id);
     // The poster watch runs and shows the visitor's own time and date.
@@ -225,17 +234,37 @@ export class App implements Host {
     d.reset(); d.caps = ALL_CAPS(this.cal); d.wind = this.cal.windTurns * 0.9;
     d.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); d.dateSet = n.getDate() - 1; d.start();
     this.watch.turnTo('dial'); this.home.reset(); this.home.refresh();
-    this.stage.poster = true; this.stage.controls.enabled = false;
+    this.setScene('poster'); this.stage.poster = true; this.stage.controls.enabled = false;
     // On a phone the watch sits between the number and the text.
     this.stage.covered = innerWidth <= 900 ? this.home.textHeight - innerWidth * 0.3 - 60 : 0;
     this.framing(); this.stage.look(...this.heroView());
+    if (choose) this.home.poster.scrollIntoView({ behavior: 'instant' }); else scrollTo({ top: 0, behavior: 'instant' });
+  }
+  play() { this.home.plays = this.playing = !this.playing; this.stale = true; return this.playing; }
+  /** Moves the one canvas between the two screens of the front page and leaves a picture where it was. */
+  private setScene(to: 'film' | 'poster' | 'none') {
+    const { stage, home } = this, was = this.scene;
+    if (to === was) return;
+    if (was !== 'none') {
+      if (was === 'poster') this.stage.settle();
+      stage.render(0);
+      const c = stage.renderer.domElement, s = home.stills[was]; s.width = c.width; s.height = c.height; s.getContext('2d')!.drawImage(c, 0, 0);
+    }
+    this.scene = to; this.stale = true;
+    if (to === 'none') return;
+    const film = to === 'film';
+    document.documentElement.classList.toggle('filming', film);
+    this.film.watch.root.visible = film; this.watch.root.visible = !film;
+    stage.film = film;
+    if (!film) { stage.poster = true; stage.look(...this.heroView()); stage.settle(); }
   }
   async pick(id: CalibreId) {
     if (this.switching || id === this.cal.id) return;
+    this.setScene('poster');
     this.switching = true; this.home.poster.classList.add('busy');
     await this.open(id);
     this.switching = false; this.home.poster.classList.remove('busy');
-    this.showMenu(); this.watch.snap(); this.stage.settle();
+    this.showMenu(true); this.watch.snap(); this.stage.settle();
   }
   private heroView(): [Vector3, Vector3] {
     if (innerWidth <= 900) return [new Vector3(-6, 140, 42), new Vector3(-1, 0, 1)];
@@ -247,8 +276,9 @@ export class App implements Host {
 
   enter(fresh: boolean) {
     this.sound.wake();
+    this.setScene('poster');
     this.inMenu = false; document.documentElement.classList.remove('home'); scrollTo(0, 0);
-    this.home.poster.hidden = this.home.page.hidden = this.home.numeral.hidden = true;
+    this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = true;
     this.stage.poster = false; this.stage.controls.enabled = true;
     if (fresh) { this.assembly.reset(); this.movement.reset(); store.set(keyOf(this.cal.id), this.assembly.save()); store.drop(helpKey(this.cal.id)); this.milestone = null; }
     this.proof = 0; this.earned = null;
@@ -444,7 +474,7 @@ export class App implements Host {
     if (e) {
       kids.push(el('div.reward', { role: 'status' }, el('b', {}, `${e.points} puan kazandın`), el('span', {}, `${e.promoted ? `Artık ${rank(this.session.points).name} seviyesindesin. ` : ''}Toplam ${this.session.points} puanın var.`)));
       if (!this.session.me) kids.push(el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Puanımı hesaba yaz'));
-      else kids.push(el('button.primary', { type: 'button', onclick: () => { this.showMenu(); } }, 'Başka bir mekanizma seç'));
+      else kids.push(el('button.primary', { type: 'button', onclick: () => { this.showMenu(true); } }, 'Başka bir mekanizma seç'));
     } else if (had === undefined) kids.push(el('p.why', {}, `Çalışmaya başlayınca ${POINTS[id] + (helped ? 0 : HAND_BONUS)} puan kazanırsın.`));
     if (helped && had !== true) kids.push(el('p.why', {}, `Baştan başlayıp her parçayı kendin yerleştirirsen ${HAND_BONUS} puan daha var.`));
     return kids;
@@ -484,7 +514,17 @@ export class App implements Host {
     const dt = Math.min(real, 0.1);
     const m = this.inMenu ? this.demo : this.movement;
     const was = m.running;
-    if (this.switching || (this.inMenu && !this.posterSeen)) { requestAnimationFrame(this.frame); return; }
+    if (this.inMenu && !this.switching) {
+      const y = scrollY, h = this.stageBox.clientHeight;
+      this.setScene(y < h / 2 ? 'film' : y < h * 2 ? 'poster' : 'none');
+    }
+    if (this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !this.playing && !this.stale)))) { requestAnimationFrame(this.frame); return; }
+    if (this.inMenu && this.scene === 'film') {
+      this.stale = false;
+      this.film.step(this.playing ? dt : 0, this.stage, innerWidth > 900); this.home.caption(this.playing ? this.film.detail : null);
+      this.stage.render(real); requestAnimationFrame(this.frame);
+      return;
+    }
     if (this.inMenu) this.demo.wind = this.cal.windTurns * 0.9; else this.stepSetting(dt);
     m.step(dt);
     this.watch.update(dt, m);
@@ -497,5 +537,5 @@ export class App implements Host {
     requestAnimationFrame(this.frame);
   };
   /** For automated checks. */
-  get debug() { return { session: this.session, movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
+  get debug() { return { film: this.film, session: this.session, movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
 }

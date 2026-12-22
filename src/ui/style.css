@@ -3,6 +3,7 @@
 [data-calibre='6498-1'] { --ground: #c32a1e; --on: #fff; }
 [data-calibre='7001'] { --ground: #1e5f63; --on: #fff; }
 [data-calibre='2824-2'] { --ground: #b4c7d3; --on: #14181a; }
+:root { --film: #4a0d18; }
 :root {
   --paper: #eceeed; --sheet: #fff; --ink: #14181a; --soft: #555e61; --line: #cdd2d1; --ruby: #b0122c; --shade: rgb(23 27 29 / 0.06);
   font-family: 'Archivo Variable', Arial, sans-serif; color: var(--ink); font-size: 16px; line-height: 1.45;
@@ -62,7 +63,7 @@ h1, h2, p { margin: 0; }
 .wind { height: 10px; border: 1px solid var(--ink); position: relative; background: #fff; }
 .wind i { position: absolute; inset: 0; background: var(--ground); transform-origin: left; transform: scaleX(0); }
 
-.load { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #d5d8d4; background: #15110e; z-index: 9; text-align: center; padding: 20px; }
+.load { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; color: #fff; background: var(--film); z-index: 9; text-align: center; padding: 20px; }
 .load i { display: block; width: 220px; height: 3px; background: #f3f4f2; transform-origin: left; transform: scaleX(0); justify-self: center; }
 
 @media (max-width: 900px) {

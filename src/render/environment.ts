@@ -35,3 +35,33 @@ export function studioEnvironment(renderer: WebGLRenderer) {
   g.dispose();
   return t;
 }
+
+/**
+ * Room for the welcome film, where the watch stands upright and turns. Softboxes stand all around it with dark
+ * gaps in between, so every polished edge flashes and goes dark again several times per turn. +z is the camera.
+ */
+export function filmEnvironment(renderer: WebGLRenderer) {
+  const s = new Scene();
+  s.add(new Mesh(new SphereGeometry(50, 96, 48), new ShaderMaterial({
+    side: BackSide,
+    vertexShader: 'varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 d;
+      // Softbox: azimuth from the camera (degrees, + = right), elevation, half sizes, edge softness.
+      float box(float az, float el, vec4 b, float e){ float x=abs(mod(az-b.x+540.,360.)-180.), y=abs(el-b.y); return smoothstep(b.z+e,b.z-e,x)*smoothstep(b.w+e,b.w-e,y); }
+      void main(){ float az=degrees(atan(d.x,d.z)), el=degrees(asin(clamp(d.y,-1.,1.)));
+        vec3 c=mix(vec3(.030,.012,.014),vec3(.10,.095,.10),smoothstep(-60.,80.,el));
+        c+=vec3(1.00,.93,.84)*4.2*box(az,el,vec4(-46.,28.,13.,26.),4.);   // key, front left
+        c+=vec3(.80,.90,1.00)*2.6*box(az,el,vec4(62.,6.,7.,44.),3.);      // cool strip, front right
+        c+=vec3(1.00,.96,.92)*.62*box(az,el,vec4(14.,10.,15.,17.),10.);   // dim panel beside the camera
+        c+=vec3(1.00,.95,.90)*3.6*box(az,el,vec4(-118.,12.,7.,48.),3.);   // rim, left
+        c+=vec3(.86,.93,1.00)*3.4*box(az,el,vec4(126.,16.,10.,42.),3.);   // rim, right
+        c+=vec3(1.00,.96,.92)*1.8*box(az,el,vec4(180.,20.,20.,12.),6.);
+        c+=vec3(1.)*2.4*smoothstep(64.,76.,el);                            // overhead
+        c+=vec3(.95,.45,.34)*.34*smoothstep(-28.,-66.,el);                 // warm bounce from below
+        gl_FragColor=vec4(c,1.); }`,
+  })));
+  const g = new PMREMGenerator(renderer);
+  const t = g.fromScene(s, 0.008).texture;
+  g.dispose();
+  return t;
+}
