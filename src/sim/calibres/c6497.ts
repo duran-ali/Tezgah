@@ -40,14 +40,14 @@ export const MESHES_6497: [GearName, GearName][] = [
 
 /** Moments where the watch gains a new ability; the guide pauses there. */
 export const milestones = (beats: string, step: string): Partial<Record<PartId, Note>> => ({
-  ratchet: { title: 'Zemberek artık kurulabilir', how: '“Kur” düğmesine basılı tut ve tepenin çarkları nasıl çevirdiğini izle. Sonra “Çalıştır”a bas.', why: 'Henüz eşapman yok. Çarkları tutan bir şey olmadığı için bütün güç birkaç saniyede boşalacak. Bir saatin neden eşapmana ihtiyaç duyduğunu en iyi bu gösterir.' },
-  palletBridge: { title: 'Çarklar artık kilitleniyor', how: 'Biraz kur, sonra “Çalıştır”ı dene. Devam etmeden önce “Boşalt” ile zembereği gevşet.', why: 'Palet taşlarından biri kaçış çarkının dişini yakalar ve bırakmaz. Onu düzenli aralıklarla açacak parça balanstır.' },
-  balanceBridge: { title: 'Saat yaşıyor', how: 'Zembereği kur ve “Çalıştır”a bas. “Ağır çekim” ile palet çatalının her vuruşta ne yaptığını görebilirsin.', why: `Balans saniyede ${beats} kez vurur. Her vuruşta kaçış çarkı ${step} ilerler, bu hareket çarklardan geçip saniyeye, dakikaya ve saate dönüşür.` },
+  ratchet: { title: 'Zemberek artık kurulabilir', how: '“Kur” düğmesine basılı tutun ve tepenin çarkları nasıl çevirdiğini izleyin. Sonra “Çalıştır”a basın.', why: 'Henüz eşapman yok. Çarkları tutan bir şey olmadığı için bütün güç birkaç saniyede boşalacak. Bir saatin neden eşapmana ihtiyaç duyduğunu en iyi bu gösterir.' },
+  palletBridge: { title: 'Çarklar artık kilitleniyor', how: 'Zembereği biraz kurun, ardından “Çalıştır”a basın. Devam etmeden önce “Boşalt” ile zembereği gevşetin.', why: 'Palet taşlarından biri kaçış çarkının dişini yakalar ve bırakmaz. Onu düzenli aralıklarla açacak parça balanstır.' },
+  balanceBridge: { title: 'Saat çalışmaya hazır', how: 'Zembereği kurun ve “Çalıştır”a basın. “Ağır çekim” ile palet çatalının her vuruşta ne yaptığını görebilirsiniz.', why: `Balans saniyede ${beats} kez vurur. Her vuruşta kaçış çarkı ${step} ilerler, bu hareket çarklardan geçip saniyeye, dakikaya ve saate dönüşür.` },
 });
 
 export const c6497: CalibreSpec = {
   id: '6497-1',
-  tagline: 'Cep saatinden gelen büyük klasik. Küçük saniye 9 yönünde.',
+  tagline: 'Cep saati kökenli büyük bir klasik. Küçük saniye 9 yönündedir.',
   diameter: 36.6, height: 4.5,
   axes: AXES_6497, gears: GEARS_6497, meshes: MESHES_6497,
   windingPinion: 14, slidingPinion: 10,

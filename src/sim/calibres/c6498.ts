@@ -19,14 +19,14 @@ const axes: Partial<Record<AxisName, Vec2>> = {
 export const c6498: CalibreSpec = {
   ...c6497,
   id: '6498-1',
-  tagline: '6497’nin avcı kasalı kardeşi. Parçalar aynı, yerleşim farklı: küçük saniye 6 yönünde.',
+  tagline: '6497’nin avcı kasalı sürümü. Parçalar aynı, yerleşim farklıdır: küçük saniye 6 yönündedir.',
   axes,
   parts: BASE.map((p) => {
     switch (p.id) {
-      case 'plate': return like('plate', { how: 'Platini boş kasanın içine, kurma mili yuvası saat 3 yönündeki deliğe gelecek şekilde yerleştir.', why: '6497 ile aynı çarkları taşır ama yatakların yeri başkadır. Çark dizisi merkez çevresinde çeyrek tur dönmüştür, saniye bu yüzden 6 yönüne gelir.', brief: 'Çark dizisi 6497’ye göre çeyrek tur dönmüştür, küçük saniye bu yüzden 6 yönündedir.' });
+      case 'plate': return like('plate', { how: 'Platini boş kasanın içine, kurma mili yuvası saat 3 yönündeki deliğe gelecek şekilde yerleştirin.', why: '6497 ile aynı çarkları taşır ama yatakların yeri başkadır. Çark dizisi merkez çevresinde çeyrek tur dönmüştür, saniye bu yüzden 6 yönüne gelir.', brief: 'Çark dizisi 6497’ye göre çeyrek tur dönmüştür, küçük saniye bu yüzden 6 yönündedir.' });
       case 'fourthWheel': return like('fourthWheel', { why: 'Dakikada tam bir tur atar. 6498’de mili tepeye dik açıdadır, küçük saniye ibresi 6 yönünde çıkar.' });
-      case 'dial': return like('dial', { how: 'Kadranı, küçük saniye penceresi saat 6 yönüne gelecek şekilde yerleştir.', why: '6498 bir “savonnette” mekanizmasıdır. Kapaklı avcı cep saatlerinde tepe 3 yönünde, küçük saniye 6 yönünde dururdu.' });
-      case 'secondHand': return like('secondHand', { how: 'Minik ibreyi saat 6 yönündeki mile tak.' });
+      case 'dial': return like('dial', { how: 'Kadranı, küçük saniye penceresi saat 6 yönüne gelecek şekilde yerleştirin.', why: '6498 bir “savonnette” mekanizmasıdır. Kapaklı avcı cep saatlerinde tepe 3 yönünde, küçük saniye 6 yönünde dururdu.' });
+      case 'secondHand': return like('secondHand', { how: 'Minik ibreyi saat 6 yönündeki mile takın.' });
       default: return p;
     }
   }),

@@ -10,6 +10,7 @@ import { CALIBRE_IDS, spec } from '../sim/calibres';
 import { el } from '../ui/dom';
 import { TONES, TONE_IDS, type Tone } from '../render/tones';
 import type { Account } from './account';
+import { DEMO } from './config';
 import { explain, PAGE, type Comment } from './backend';
 import { HAND_BONUS, nextRank, POINTS, rank, RANKS, total, worth } from './points';
 import type { Session } from './session';
@@ -76,19 +77,19 @@ export class Home {
     const head = el('header.top', {}, el('strong', {}, 'Tezgâh'),
       el('nav', { 'aria-label': 'Sayfa' }, at('mekanizmalar', 'Mekanizmalar'), at('ustalar', 'Puanlar'), at('yorumlar', 'Yorumlar')), this.who);
     this.welcome.append(this.stills.welcome, el('div.shade'), el('div.front', {}, head,
-      el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Tezgâh. '), 'Saatin içini gör, sonra kendin kur'),
+      el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Tezgâh. '), 'Saatin içini görün, sonra kendiniz kurun'),
         this.told,
-        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.expand,
+        el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saat seç'), this.expand,
           el('div.zoom', { role: 'group', 'aria-label': 'Görünüm' }, this.slide, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
-      s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
-      el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Altı mekanizma seni bekliyor'), this.catalogue),
+      DEMO ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre kullanılmamalıdır.') : '',
+      el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Altı gerçek mekanizma'), this.catalogue),
       el('section.film', {}, el('img', { src: escapement, alt: 'Palet çatalı ve kaçış çarkı, yakından', loading: 'lazy', width: 1600, height: 900 }),
-        el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parçayı takmazsan arkasındakiler durur, eşapmanı takmazsan zemberek birkaç saniyede boşalır.'))),
-      el('section', { id: 'ustalar' }, el('h2', {}, 'Kurdukça ustalaş'), el('div.two', {}, this.standing, this.masters)),
+        el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parça eksikse ardındakiler durur, eşapman takılmamışsa zemberek birkaç saniyede boşalır.'))),
+      el('section', { id: 'ustalar' }, el('h2', {}, 'Puanlar ve seviyeler'), el('div.two', {}, this.standing, this.masters)),
       el('section', { id: 'yorumlar' }, el('h2', {}, 'Yorumlar'), el('div.two', {}, this.write, el('div', {}, this.list, this.trouble, this.more))),
-      el('footer', {}, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.')));
+      el('footer', {}, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alınmış, 3D modeller bu site için hazırlanmıştır.')));
   }
 
   /** Reads everything that comes from the server. The page is usable before it answers. */
@@ -108,7 +109,7 @@ export class Home {
     const n = host.progress(id), all = S.parts.length;
     const facts: [string, string][] = [['Çap', `${number(S.diameter)} mm`], ['Kurma', S.automatic ? 'Otomatik' : 'Elle'], ['Vuruş', `${number(S.beatsPerHour)} / saat`], ['Güç', `${S.reserveHours} saat`], ['Taş', String(S.jewels)]];
     this.poster.querySelector('.pitch')!.replaceChildren(
-      el('h2', {}, el('span.sr', {}, `${id}. `), 'Bu saati sen kuracaksın'),
+      el('h2', {}, el('span.sr', {}, `${id}. `), 'Montaja hazır'),
       this.line,
       el('dl.facts', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
       this.tones,
@@ -119,7 +120,7 @@ export class Home {
     this.poster.querySelector('.picker')!.replaceChildren(...CALIBRE_IDS.map((c) => el('button', { type: 'button', 'data-calibre': c, 'aria-pressed': String(c === id), onclick: () => void this.choose(c, true) }, c)));
     this.catalogue.replaceChildren(...CALIBRE_IDS.map((c) => {
       const o = spec(c), got = done[c], part = host.progress(c);
-      const state = got ? `Tamamlandı, ${worth(c, true) === worth(c, got) ? 'bütün parçalar elinden' : 'yardımla'}` : part ? `${part} / ${o.parts.length} parça yerinde` : `${POINTS[c]} puan`;
+      const state = got ? `Tamamlandı, ${worth(c, true) === worth(c, got) ? 'bütün parçalar elle' : 'yardımla'}` : part ? `${part} / ${o.parts.length} parça yerinde` : `${POINTS[c]} puan`;
       return el('li', { 'data-calibre': c }, el('button', { type: 'button', 'aria-label': `${c} mekanizmasını seç`, onclick: () => void this.choose(c, false) },
         el('img', { src: PHOTO[c], alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
     }));
@@ -138,13 +139,13 @@ export class Home {
   /** Shows on the poster whether the watch is apart. */
   opened(on: boolean) {
     this.open = on; this.apart.textContent = on ? 'Topla' : 'Genişlet'; this.views.hidden = !on;
-    this.line.textContent = on ? 'Bir parçaya dokun, adını ve görevini öğren.' : spec(this.host.current).tagline;
+    this.line.textContent = on ? 'Adını ve görevini görmek için bir parçaya dokunun.' : spec(this.host.current).tagline;
   }
   turned(side: 'back' | 'dial') { this.turn.title = side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }
   /** Which watch the welcome screen shows this time. */
   shows(id: CalibreId) {
-    this.hint.replaceChildren(el('b', {}, `Bu bir ${id}.`), ' Bir parçaya dokun, adını ve görevini öğren.');
-    this.told.textContent = `Arka planda bir ${id}, havada parçalarına ayrılmış halde çalışıyor.`;
+    this.hint.replaceChildren(el('b', {}, `Kalibre ${id}.`), ' Adını ve görevini görmek için bir parçaya dokunun.');
+    this.told.textContent = `Arka planda ${id} kalibresi, parçalarına ayrılmış hâlde çalışıyor.`;
   }
   expanded(on: boolean) { this.expand.textContent = on ? 'Topla' : 'Genişlet'; }
   sliding(on: boolean) { for (const b of [this.slide, this.slidePoster]) b.setAttribute('aria-pressed', String(on)); }
@@ -163,10 +164,10 @@ export class Home {
     const p = this.s.points, mine = rank(p), up = nextRank(p);
     this.standing.replaceChildren(
       el('p.score', {}, el('b', {}, number(p)), ' puan'),
-      el('p', {}, up ? `${mine.name} seviyesindesin. ${up.name} olmak için ${up.from - p} puan daha topla.` : 'Başustasın. Kurulacak mekanizma kalmadı.'),
+      el('p', {}, up ? `Mevcut seviye: ${mine.name}. ${up.name} seviyesi için ${up.from - p} puan daha gerekiyor.` : 'En üst seviyeye ulaşıldı. Bütün mekanizmalar tamamlandı.'),
       el('ol.ranks', {}, ...RANKS.map((r) => el('li', { 'aria-current': String(r === mine) }, el('b', {}, r.name), el('span', {}, r.text), el('i', {}, number(r.from))))),
-      el('p.small', {}, `Bir mekanizma, bütün parçaları yerindeyken kurulup çalıştığında sayılır. Her parçasını kendin yerleştirdiysen ${HAND_BONUS} puan daha alırsın.`),
-      this.s.me || !p ? '' : el('button.quiet', { type: 'button', onclick: () => this.account.open('up') }, 'Puanımı hesaba yaz'));
+      el('p.small', {}, `Bir mekanizma, bütün parçaları yerindeyken kurulup çalıştırıldığında tamamlanmış sayılır. Her parça elle yerleştirilmişse ${HAND_BONUS} puan daha verilir.`),
+      this.s.me || !p ? '' : el('button.quiet', { type: 'button', onclick: () => this.account.open('up') }, 'Puanı hesaba aktar'));
   }
   private near = false;
   private ranked = 0;
@@ -177,17 +178,17 @@ export class Home {
       const m = await this.s.backend.masters(), me = this.s.me?.username;
       if (turn !== this.ranked) return; // a newer request is on its way
       this.masters.replaceChildren(el('h3', {}, 'En çok puan toplayanlar'), m.length ? el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'Sıra'), el('th', { scope: 'col' }, 'Usta'), el('th', { scope: 'col' }, 'Mekanizma'), el('th', { scope: 'col' }, 'Puan'))),
-        el('tbody', {}, ...m.map((x, i) => el('tr', { class: x.username === me ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, x.username), el('td', {}, String(x.builds)), el('td', {}, number(x.points)))))) : el('p', {}, 'Liste boş. İlk mekanizmayı bitiren en üste yazılır.'));
+        el('tbody', {}, ...m.map((x, i) => el('tr', { class: x.username === me ? 'me' : '' }, el('td', {}, String(i + 1)), el('td', {}, x.username), el('td', {}, String(x.builds)), el('td', {}, number(x.points)))))) : el('p', {}, 'Liste boş. İlk mekanizmayı tamamlayan üye en üstte yer alır.'));
     } catch (e) { if (turn === this.ranked) this.masters.replaceChildren(el('p', {}, explain(e).message)); }
   }
 
   // ---------- comments ----------
   private drawWrite() {
     const { s } = this;
-    if (s.backend.mode === 'off') { this.write.replaceChildren(el('p', {}, s.backend.broken ? 'Yorumlara ulaşılamıyor. Bağlantını kontrol edip sayfayı yenile.' : 'Yorumlar üyelikle birlikte açılacak.')); return; }
+    if (s.backend.mode === 'off') { this.write.replaceChildren(el('p', {}, s.backend.broken ? 'Yorumlara ulaşılamıyor. Bağlantınızı kontrol edip sayfayı yenileyin.' : 'Yorumlar üyelikle birlikte açılacaktır.')); return; }
     if (!s.me) {
-      this.write.replaceChildren(el('p', {}, 'Kurduğun mekanizmayı anlat, takıldığın yeri sor.'),
-        el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Kayıt ol ve yaz'), el('button.quiet', { type: 'button', onclick: () => this.account.open('in') }, 'Giriş yap')));
+      this.write.replaceChildren(el('p', {}, 'Mekanizmalar ve montajla ilgili görüş ve sorularınızı paylaşın.'),
+        el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Kayıt ol ve yorum yaz'), el('button.quiet', { type: 'button', onclick: () => this.account.open('in') }, 'Giriş yap')));
       return;
     }
     if (this.write.querySelector('form')) return; // never wipe a half-written comment
@@ -199,7 +200,7 @@ export class Home {
       e.preventDefault(); err.hidden = true; send.disabled = true;
       try { await s.backend.addComment(text.value, (about.value || null) as CalibreId | null); text.value = ''; text.dispatchEvent(new Event('input')); await this.loadComments(true); } catch (x) { err.textContent = explain(x).message; err.hidden = false; }
       send.disabled = false;
-    } }, el('label', {}, el('span', {}, 'Konu'), about), el('label', {}, el('span', {}, 'Yorumun'), text, left), err, send));
+    } }, el('label', {}, el('span', {}, 'Konu'), about), el('label', {}, el('span', {}, 'Yorum'), text, left), err, send));
   }
   private asked = 0;
   private readonly trouble = el('p', { role: 'status' });
@@ -212,7 +213,7 @@ export class Home {
       if (fresh) this.list.replaceChildren();
       this.list.append(...c.map((x) => this.comment(x)));
       this.oldest = c.at(-1) ?? this.oldest; this.more.hidden = c.length < PAGE;
-      if (!this.list.childElementCount) this.list.append(el('li.none', {}, 'Henüz yorum yok. İlk yorumu sen yaz.'));
+      if (!this.list.childElementCount) this.list.append(el('li.none', {}, 'Henüz yorum yok. İlk yorumu siz yazın.'));
     } catch (e) { if (mine !== this.asked) return; if (fresh) this.list.replaceChildren(el('li.none', {}, explain(e).message)); else this.trouble.textContent = explain(e).message; }
     this.more.disabled = false;
   }

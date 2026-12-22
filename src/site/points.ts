@@ -10,11 +10,11 @@ export const worth = (id: CalibreId, byHand: boolean) => POINTS[id] + (byHand ? 
 export const total = (b: Builds) => (Object.keys(b) as CalibreId[]).reduce((s, id) => s + worth(id, !!b[id]), 0);
 
 export const RANKS = [
-  { from: 0, name: 'Çırak', text: 'Herkes buradan başlar.' },
-  { from: 100, name: 'Kalfa', text: 'İlk mekanizman çalışıyor.' },
-  { from: 400, name: 'Usta', text: 'Birkaç mekanizmayı tanıyorsun.' },
-  { from: 900, name: 'Kıdemli usta', text: 'Zor mekanizmalar da elinden geçti.' },
-  { from: 1700, name: 'Başusta', text: 'Altısını da kendi elinle kurdun.' },
+  { from: 0, name: 'Çırak', text: 'Başlangıç seviyesi.' },
+  { from: 100, name: 'Kalfa', text: 'İlk mekanizma tamamlandı.' },
+  { from: 400, name: 'Usta', text: 'Birkaç mekanizma tamamlandı.' },
+  { from: 900, name: 'Kıdemli usta', text: 'Karmaşık mekanizmalar da tamamlandı.' },
+  { from: 1700, name: 'Başusta', text: 'Altı mekanizmanın tümü elle kuruldu.' },
 ] as const;
 export const rank = (points: number) => [...RANKS].reverse().find((r) => points >= r.from)!;
 export const nextRank = (points: number) => RANKS.find((r) => r.from > points);

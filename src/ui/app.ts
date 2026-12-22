@@ -128,7 +128,7 @@ export class App implements Host {
     await fonts;
     await pause();
     try { this.stage = new Stage(this.stageBox); } catch {
-      load.replaceChildren(el('p', {}, 'Tarayıcın 3B görüntüyü (WebGL) açamadı. Donanım hızlandırmayı açıp sayfayı yenile ya da başka bir tarayıcı dene.'));
+      load.replaceChildren(el('p', {}, 'Tarayıcı 3D görüntüyü (WebGL) açamadı. Donanım hızlandırmayı açıp sayfayı yenileyin ya da başka bir tarayıcı deneyin.'));
       return;
     }
     this.M = createMaterials();
@@ -162,7 +162,7 @@ export class App implements Host {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', again);
       if (Date.now() - Number(store.get(RELOADED) ?? 0) > 60_000) { store.set(RELOADED, String(Date.now())); location.reload(); return; }
-      this.root.append(el('div.load', {}, el('p', {}, 'Cihazın 3B görüntüyü kapattı. Kurduğun parçalar kayıtlı. Öbür sekmeleri kapatıp sayfayı yenile.')));
+      this.root.append(el('div.load', {}, el('p', {}, 'Cihaz 3D görüntüyü kapattı. Takılan parçalar kayıtlıdır. Diğer sekmeleri kapatıp sayfayı yenileyin.')));
     };
     document.addEventListener('visibilitychange', again); again();
   }
@@ -197,7 +197,7 @@ export class App implements Host {
     for (const [c, b] of this.crownButtons) b.hidden = !crown.includes(c);
     this.crownButtons.get('date')!.textContent = gmt ? 'Tarih ve 24 saat' : day ? 'Gün ve tarih' : CROWN.date;
     this.b.shake.hidden = !automatic; this.b.day.hidden = !day; this.b.gmt.hidden = !gmt;
-    this.b.date.textContent = day || gmt ? 'Tarih (basılı tut)' : 'Tarihi ilerlet (basılı tut)';
+    this.b.date.textContent = day || gmt ? 'Tarih (basılı tutun)' : 'Tarihi ilerlet (basılı tutun)';
     this.dt.date.hidden = this.dd.date.hidden = !crown.includes('date'); this.dt.gmt.hidden = this.dd.gmt.hidden = !gmt; this.dt.chrono.hidden = this.dd.chrono.hidden = !chronograph;
     document.documentElement.dataset.calibre = id;
     store.set(LAST, id);
@@ -247,12 +247,12 @@ export class App implements Host {
       expand: btn('Genişlet', () => this.expandBench(!this.watch.expanded)),
       slide: btn('Kaydır', () => this.slideMode(!this.sliding)),
       sound: btn('Ses', () => { this.sound.enabled = !this.sound.enabled; this.sound.wake(); this.refresh(); }),
-      wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
+      wind: btn('Kur (basılı tutun)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
       release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
-      shake: btn('Salla (basılı tut)', undefined, '.main'),
-      date: btn('Tarihi ilerlet (basılı tut)'), day: btn('Gün (basılı tut)'), gmt: btn('24 saat ibresi (basılı tut)'), today: btn('Bugüne getir', () => { this.dateTarget = new Date(); }),
+      shake: btn('Salla (basılı tutun)', undefined, '.main'),
+      date: btn('Tarihi ilerlet (basılı tutun)'), day: btn('Gün (basılı tutun)'), gmt: btn('24 saat ibresi (basılı tutun)'), today: btn('Bugüne getir', () => { this.dateTarget = new Date(); }),
       start: btn('Kronografı başlat', () => this.push('start'), '.main'), reset: btn('Sıfırla', () => this.push('reset')),
-      back: btn('Geri (basılı tut)'), fwd: btn('İleri (basılı tut)'), now: btn('Şimdiki saate getir', () => this.setNow()),
+      back: btn('Geri (basılı tutun)'), fwd: btn('İleri (basılı tutun)'), now: btn('Şimdiki saate getir', () => this.setNow()),
     };
     hold(this.b.wind, () => { this.sound.wake(); this.movement.winding = true; this.stateNote = ''; }, () => { this.movement.winding = false; this.refresh(); });
     hold(this.b.shake, () => { this.sound.wake(); this.movement.shaking = true; this.stateNote = ''; }, () => { this.movement.shaking = false; this.refresh(); });
@@ -278,7 +278,7 @@ export class App implements Host {
   }
 
   private card(p: Part, c: HTMLCanvasElement) {
-    const card = el('button.card', { type: 'button', title: 'Sürükleyip kasaya bırak. Klavyede seçmek için Enter, yerleştirmek için yeniden Enter.' }, c, p.name);
+    const card = el('button.card', { type: 'button', title: 'Parçayı sürükleyip kasaya bırakın. Klavyede seçmek ve yerleştirmek için Enter tuşunu kullanın.' }, c, p.name);
     card.addEventListener('pointerdown', (e) => {
       if (e.button || this.drag || this.watch.busy) return;
       this.drag = { id: p.id, card, startX: e.clientX, startY: e.clientY, live: false, snapped: false, over: false, pointer: e.pointerId };
@@ -614,16 +614,16 @@ export class App implements Host {
     if (!d.live) return;
     this.suppressClick = true; setTimeout(() => { this.suppressClick = false; });
     if (drop && d.snapped) this.tryPlace(d.id, true);
-    else { this.watch.hide(d.id); if (drop && d.over) { this.message = 'Biraz daha yaklaş. Parçayı mavi halkanın üzerinde bırak.'; this.refresh(); } }
+    else { this.watch.hide(d.id); if (drop && d.over) { this.message = 'Parçayı biraz daha yaklaştırıp mavi halkanın üzerinde bırakın.'; this.refresh(); } }
   }
 
   // ---------- running ----------
   private toggleRun() {
     this.sound.wake();
     const m = this.movement;
-    if (m.running) { m.stop(); this.stateNote = m.caps.mode === 'freewheel' ? 'Çarkları parmak çubuğuyla durdurdun.' : 'Balansı durdurdun.'; }
-    else if (!m.start()) this.stateNote = 'Zemberek boş. Önce “Kur” düğmesine basılı tut.';
-    else this.stateNote = m.caps.mode === 'locked' ? 'Palet taşı kaçış çarkını yakaladı. Zemberek itiyor ama çarklar dönemiyor. Balans gerekiyor.' : '';
+    if (m.running) { m.stop(); this.stateNote = m.caps.mode === 'freewheel' ? 'Çarklar durduruldu.' : 'Balans durduruldu.'; }
+    else if (!m.start()) this.stateNote = 'Zemberek boş. Önce “Kur” düğmesine basılı tutun.';
+    else this.stateNote = m.caps.mode === 'locked' ? 'Palet taşı kaçış çarkını yakaladı. Zemberek itiyor ancak çarklar dönemiyor. Bunun için balans gereklidir.' : '';
     this.refresh();
   }
   private setSpeed(v: number) {
@@ -639,7 +639,7 @@ export class App implements Host {
     const m = this.movement;
     if (to === m.crown) return;
     m.settleDate(); m.setCrown(to); this.setTarget = this.dateTarget = null; this.setDir = 0; this.sound.wake(); this.sound.click();
-    this.stateNote = to === 'wind' ? '' : to === 'date' ? `Tepe bir kademe dışarıda. ${this.cal.spec.gmt ? 'Bir yöne çevirince tarih, öbür yöne çevirince 24 saat ibresi ilerler.' : this.cal.spec.day ? 'Bir yöne çevirince tarih, öbür yöne çevirince gün ilerler.' : 'Ayar çarkı tarih düzelticisine yanaştı.'}`
+    this.stateNote = to === 'wind' ? '' : to === 'date' ? `Tepe bir kademe dışarıda. ${this.cal.spec.gmt ? 'Bir yöne çevirince tarih, diğer yöne çevirince 24 saat ibresi ilerler.' : this.cal.spec.day ? 'Bir yöne çevirince tarih, diğer yöne çevirince gün ilerler.' : 'Ayar çarkı tarih düzelticisine yanaştı.'}`
       : this.cal.spec.hacking ? `Tepe sonuna kadar dışarıda. Durdurma kolu ${this.cal.spec.hacking === 'wheel' ? 'saniye çarkını' : 'balansı'} tuttu, saat bekliyor.` : 'Tepe dışarıda. Kayar pinyon ayar çarkına geçti, artık ibreleri çeviriyor.';
     this.refresh();
   }
@@ -696,8 +696,8 @@ export class App implements Host {
     else if (p) {
       kids.push(el('p.ref', {}, `${this.cal.parts.indexOf(p) + 1}. adım${p.ref ? `, ETA parça no. ${p.ref}` : ''}`), el('div', {}, el('h1', {}, p.name), el('p.en', { lang: 'en' }, p.en)), el('p', {}, p.how));
       if (this.message) kids.push(el('p.note', { role: 'alert' }, this.message));
-      kids.push(el('button.primary', { type: 'button', disabled: placing, onclick: () => { if (!this.watch.busy) this.tryPlace(p.id, false); } }, 'Benim için yerleştir'));
-      if (this.focusPart && a.next && a.next.id !== p.id) kids.push(el('button.link', { type: 'button', onclick: () => { this.focusPart = null; this.message = ''; this.toStep(); } }, `Sıradakine dön: ${a.next.name}`));
+      kids.push(el('button.primary', { type: 'button', disabled: placing, onclick: () => { if (!this.watch.busy) this.tryPlace(p.id, false); } }, 'Otomatik yerleştir'));
+      if (this.focusPart && a.next && a.next.id !== p.id) kids.push(el('button.link', { type: 'button', onclick: () => { this.focusPart = null; this.message = ''; this.toStep(); } }, `Sıradaki parçaya dön: ${a.next.name}`));
       kids.push(el('p.why', {}, p.why));
     } else kids.push(...this.finale());
     if (this.guide.contains(document.activeElement)) this.refocus = true;
@@ -728,13 +728,13 @@ export class App implements Host {
   /** What the guide says once every part is in. */
   private finale(): Node[] {
     const id = this.cal.id, had = this.session.builds[id], e = this.earned, helped = !!store.get(helpKey(id));
-    const kids: Node[] = [el('h1', {}, 'Saatin tamam'), el('p', {}, 'Bütün parçalar yerinde. Kur, ayarla ve çalıştır. Arka camdan mekanizmayı izlemek için saati çevir.')];
+    const kids: Node[] = [el('h1', {}, 'Montaj tamamlandı'), el('p', {}, 'Bütün parçalar yerinde. Saati kurun, ayarlayın ve çalıştırın. Arka camdan mekanizmayı izlemek için saati çevirin.')];
     if (e) {
-      kids.push(el('div.reward', { role: 'status' }, el('b', {}, `${e.points} puan kazandın`), el('span', {}, `${e.promoted ? `Artık ${rank(this.session.points).name} seviyesindesin. ` : ''}Toplam ${this.session.points} puanın var.`)));
-      if (!this.session.me) kids.push(el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Puanımı hesaba yaz'));
+      kids.push(el('div.reward', { role: 'status' }, el('b', {}, `${e.points} puan kazanıldı`), el('span', {}, `${e.promoted ? `Yeni seviye: ${rank(this.session.points).name}. ` : ''}Toplam puan: ${this.session.points}.`)));
+      if (!this.session.me) kids.push(el('button.primary', { type: 'button', onclick: () => this.account.open('up') }, 'Puanı hesaba aktar'));
       else kids.push(el('button.primary', { type: 'button', onclick: () => { this.showMenu(true); } }, 'Başka bir mekanizma seç'));
-    } else if (had === undefined) kids.push(el('p.why', {}, `Çalışmaya başlayınca ${POINTS[id] + (helped ? 0 : HAND_BONUS)} puan kazanırsın.`));
-    if (helped && had !== true) kids.push(el('p.why', {}, `Baştan başlayıp her parçayı kendin yerleştirirsen ${HAND_BONUS} puan daha var.`));
+    } else if (had === undefined) kids.push(el('p.why', {}, `Saat çalışmaya başladığında ${POINTS[id] + (helped ? 0 : HAND_BONUS)} puan kazanılır.`));
+    if (helped && had !== true) kids.push(el('p.why', {}, `Montaja baştan başlanıp her parça elle yerleştirilirse ${HAND_BONUS} puan daha kazanılır.`));
     return kids;
   }
   /** Rewards the visitor once the complete watch has really run for a few seconds. */
@@ -763,8 +763,8 @@ export class App implements Host {
     set(dd.date, m.caps.date ? `${m.caps.day ? `${DAYS[m.day]}, ayın` : 'Ayın'} ${m.date}. günü` : 'Henüz yok');
     const g = mod(m.gmtTime, 86400); set(dd.gmt, m.caps.gmt ? `${two(g / 3600)}:${two((g % 3600) / 60)}` : 'Henüz yok');
     const c = m.chronoTime; set(dd.chrono, m.caps.chronograph ? `${two(c / 3600)}:${two((c % 3600) / 60)}:${two(c % 60)}` : 'Henüz yok');
-    set(this.stateText, m.shaking ? (this.cal.spec.windsOneWay ? 'Rotor savruluyor. Bu mekanizmada yalnızca bir yöne dönerken kuruyor, öbür yönde boşa dönüyor.' : 'Rotor savruluyor. Hangi yöne dönerse dönsün zembereği aynı yönde kuruyor.')
-      : m.winding && m.full ? (this.cal.spec.automatic ? 'Zemberek tam kurulu. Dış ucu kovan duvarında kayıyor, zorlanmıyor.' : 'Zemberek tam kurulu. Tepe artık dönmez, zorlama.')
+    set(this.stateText, m.shaking ? (this.cal.spec.windsOneWay ? 'Rotor savruluyor. Bu mekanizmada yalnızca bir yöne dönerken kuruyor, diğer yönde boşa dönüyor.' : 'Rotor savruluyor. Hangi yöne dönerse dönsün zembereği aynı yönde kuruyor.')
+      : m.winding && m.full ? (this.cal.spec.automatic ? 'Zemberek tam kurulu. Dış ucu kovan duvarında kayıyor, zorlanmıyor.' : 'Zemberek tam kurulu. Tepe bu noktadan sonra zorlanmamalıdır.')
       : m.winding ? 'Tepe döndükçe tırnak dişlerin üzerinden atlıyor, zemberek mile sarılıyor.'
       : m.freewheeling ? 'Eşapman yok. Çarklar boşa dönüyor ve zemberek hızla boşalıyor.'
       : this.stateNote || (m.hacked ? 'Tepe dışarıda, durdurma kolu saati bekletiyor.' : m.running ? 'Saat çalışıyor.' : m.wind > 0 ? 'Zemberek gergin, çalıştırmaya hazır.' : 'Zemberek boş.'));
@@ -799,7 +799,7 @@ export class App implements Host {
     const moved = this.watch.update(dt, m) || this.marker.visible || this.drag !== null || this.stale; this.stale = false;
     if (this.inMenu) this.wander(dt);
     else {
-      if (was && !m.running && m.wind === 0) { this.stateNote = m.caps.mode === 'freewheel' ? 'Bütün güç birkaç saniyede boşaldı. Eşapman olmadan saat olmaz.' : 'Zemberek bitti, saat durdu. Yeniden kurabilirsin.'; }
+      if (was && !m.running && m.wind === 0) { this.stateNote = m.caps.mode === 'freewheel' ? 'Bütün güç birkaç saniyede boşaldı. Eşapman olmadan saat çalışmaz.' : 'Zemberek boşaldı, saat durdu. Yeniden kurulabilir.'; }
       if (letting && !m.releasing) this.stateNote = '';
       this.watchProof(dt); this.readouts();
     }
@@ -807,6 +807,4 @@ export class App implements Host {
     this.stage.render(real, moved, calm); this.bubble.follow(this.stage.camera);
     requestAnimationFrame(this.frame);
   };
-  /** For automated checks. */
-  get debug() { return { showcase: this.showcase, bubble: this.bubble, session: this.session, movement: this.movement, assembly: this.assembly, watch: this.watch, stage: this.stage }; }
 }

@@ -23,11 +23,11 @@ export class Assembly {
     const missing = part.requires.filter((r) => !this.installed.has(r)).map((r) => this.cal.info(r).name);
     if (missing.length) {
       const list = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} ve ${missing.at(-1)}` : missing[0];
-      return { ok: false, reason: `${part.name} henüz takılamaz. Önce şunlar yerinde olmalı: ${list}.` };
+      return { ok: false, reason: `${part.name} henüz takılamaz. Önce şu parçalar yerinde olmalıdır: ${list}.` };
     }
-    if (this.movement.running) return { ok: false, reason: 'Mekanizma çalışıyor. Parça takmadan önce durdur.' };
+    if (this.movement.running) return { ok: false, reason: 'Mekanizma çalışıyor. Parça takmadan önce durdurun.' };
     if (part.group === ESCAPEMENT && this.movement.wind > 0)
-      return { ok: false, reason: 'Zemberek gerili. Eşapmana dokunmadan önce Boşalt ile gücünü al, yoksa çarklar fırlar.' };
+      return { ok: false, reason: 'Zemberek gerili. Eşapmana dokunmadan önce “Boşalt” ile gücünü alın, aksi hâlde çarklar kontrolsüz döner.' };
     return { ok: true };
   }
 

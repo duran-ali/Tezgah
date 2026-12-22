@@ -31,6 +31,6 @@ export class Admin {
     }
     this.box.showModal(); this.box.replaceChildren(el('p.wait', {}, 'Yönetici sayfası açılıyor'));
     try { const { panel } = await import('./panel'); if (this.box.open) this.box.replaceChildren(...panel(this.s, () => this.box.close())); }
-    catch { this.box.replaceChildren(el('p.wait', {}, 'Sayfa yüklenemedi. Bağlantını kontrol edip sayfayı yenile.')); }
+    catch { this.box.replaceChildren(el('p.wait', {}, 'Sayfa yüklenemedi. Bağlantınızı kontrol edip sayfayı yenileyin.')); }
   }
 }

@@ -16,7 +16,7 @@ import { addDays, dayOf, type Day } from './stats';
 
 /** The admin page looks back this far. Every day read costs one of the free daily reads. */
 const DAYS = 760;
-const TAKEN = 'Bu kullanıcı adı alınmış. Başka bir ad dene.';
+const TAKEN = 'Bu kullanıcı adı alınmış. Başka bir ad deneyin.';
 
 /** Accounts and data at Firebase. What may be written is checked again by firebase/firestore.rules. */
 export function live(): Backend {
@@ -90,7 +90,7 @@ export function live(): Backend {
       const u = user(), id = u.uid;
       await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, password));
       const me = await getDoc(doc(db, 'users', id)), last = me.data()?.last as { at: Timestamp } | undefined;
-      if (last && Date.now() - at(last.at).getTime() < 25000) throw new Problem('Az önce yorum yazdın. Yarım dakika sonra yeniden dene.'); // the rules ask for this pause
+      if (last && Date.now() - at(last.at).getTime() < 25000) throw new Problem('Kısa süre önce yorum yazıldı. Yarım dakika sonra yeniden deneyin.'); // the rules ask for this pause
       for (;;) {
         const mine = await getDocs(query(collection(db, 'comments'), where('user', '==', id), limit(50)));
         if (mine.empty) break;

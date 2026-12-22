@@ -16,7 +16,7 @@ const read = async (p) => (await fetch(`${FS}/${p}`, OWNER)).json(), write = (p,
   await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.locator('.masters td', { hasText: 'Dolu' }).waitFor(); await p.getByText('Henüz yorum yok').waitFor();
 
   // Signing up brings the points along. A taken name is refused in any case.
-  await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
+  await p.locator('.who').click(); await p.getByRole('button', { name: 'Yeni hesap oluştur' }).click();
   await fill('username', 'DOLU'); await fill('email', 'x@example.com'); await fill('password', 'uzun-sifre'); await submit(); await p.getByText('Bu kullanıcı adı alınmış').waitFor();
   await fill('username', 'Şöför'); await submit(); await who('Şöför 200 puan');
   const { users: [u] } = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, { ...OWNER, method: 'POST', body: '{}', headers: { ...OWNER.headers, 'content-type': 'application/json' } })).json().then((r) => ({ users: r.userInfo })), id = u.localId;
@@ -33,7 +33,7 @@ const read = async (p) => (await fetch(`${FS}/${p}`, OWNER)).json(), write = (p,
   // Coming back: still signed in, not counted again. Then out and in.
   await p.reload(); await who('Şöför 200 puan'); assert.equal(num(await read(`days/${day}`), 'visits'), 1);
   await p.locator('.who').click(); assert.equal(await p.getByRole('button', { name: 'Yönetici sayfası' }).count(), 0); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await who('Giriş yap');
-  await p.locator('.who').click(); await p.getByRole('button', { name: 'Şifremi unuttum' }).click(); await fill('email', 'x@example.com'); await submit(); await p.getByText('E-postana bak').waitFor();
+  await p.locator('.who').click(); await p.getByRole('button', { name: 'Şifreyi yenile' }).click(); await fill('email', 'x@example.com'); await submit(); await p.getByText('E-postanızı kontrol edin').waitFor();
   assert.equal((await (await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/oobCodes`, OWNER)).json()).oobCodes.at(-1).requestType, 'PASSWORD_RESET');
   await p.getByRole('button', { name: 'Girişe dön' }).click(); await fill('email', 'x@example.com'); await fill('password', 'yanlis-sifre'); await submit(); await p.getByText('E-posta ya da şifre yanlış').waitFor(); await fill('password', 'uzun-sifre'); await submit(); await who('Şöför 200 puan');
 
@@ -51,7 +51,7 @@ const read = async (p) => (await fetch(`${FS}/${p}`, OWNER)).json(), write = (p,
   // Deleting the account needs the password and leaves nothing behind.
   const spoke = (ago) => write(`users/${id}?updateMask.fieldPaths=last`, { last: { mapValue: { fields: { id: { stringValue: 'x' }, n: { integerValue: 1 }, at: { timestampValue: new Date(Date.now() - ago * 1000).toISOString() }, since: { timestampValue: new Date(Date.now() - ago * 1000).toISOString() } } } } });
   await spoke(0);
-  await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await fill('password', 'yanlis-sifre'); await submit(); await p.getByText('E-posta ya da şifre yanlış').waitFor(); await fill('password', 'uzun-sifre'); await submit(); await p.getByText('Az önce yorum yazdın').waitFor(); assert.ok((await read(`users/${id}`)).fields);
+  await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabı sil' }).click(); await fill('password', 'yanlis-sifre'); await submit(); await p.getByText('E-posta ya da şifre yanlış').waitFor(); await fill('password', 'uzun-sifre'); await submit(); await p.getByText('Kısa süre önce yorum yazıldı').waitFor(); assert.ok((await read(`users/${id}`)).fields);
   await spoke(60); await submit(); await who('Giriş yap');
   assert.ok((await read(`users/${id}`)).error); assert.ok((await read('names/sofor')).error);
   assert.deepEqual(errs, []); console.log('LIVE OK'); await b.close(); srv.close();

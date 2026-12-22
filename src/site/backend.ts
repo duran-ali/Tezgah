@@ -42,23 +42,23 @@ export const foldName = (n: string) => n.replace(/[Çç]/g, 'c').replace(/[Ğğ]
 
 const SAY: [RegExp, string][] = [
   [/invalid-credential|wrong-password|user-not-found/, 'E-posta ya da şifre yanlış.'],
-  [/email-already-in-use/, 'Bu e-postayla bir hesap var. Giriş yapmayı dene.'],
-  [/weak-password/, 'Şifre çok zayıf. En az 8 karakter kullan.'],
+  [/email-already-in-use/, 'Bu e-posta adresiyle kayıtlı bir hesap var. Giriş yapmayı deneyin.'],
+  [/weak-password/, 'Şifre çok zayıf. En az 8 karakter kullanın.'],
   [/invalid-email|missing-email/, 'Bu e-posta adresi geçerli görünmüyor.'],
   [/user-disabled/, 'Bu hesap kapatılmış.'],
-  [/too-many-requests/, 'Çok fazla deneme oldu. Birkaç dakika sonra yeniden dene.'],
-  [/resource-exhausted|quota-exceeded/, 'Site bugünkü sınırına ulaştı. Yarın yeniden dene.'],
-  [/too_fast/, 'Art arda yorum yazılamıyor. Biraz bekleyip yeniden gönder.'],
-  [/bad_length/, 'Yorum 2 ile 500 karakter arasında olmalı.'],
-  [/blocked/, 'Bu hesap yorum yazamıyor.'],
-  [/not_signed_in|token-expired|unauthenticated/, 'Oturumun kapanmış. Yeniden giriş yap.'],
-  [/permission-denied/, 'Bunu yapma yetkin yok.'],
+  [/too-many-requests/, 'Çok fazla deneme yapıldı. Birkaç dakika sonra yeniden deneyin.'],
+  [/resource-exhausted|quota-exceeded/, 'Site günlük kullanım sınırına ulaştı. Yarın yeniden deneyin.'],
+  [/too_fast/, 'Art arda yorum yazılamıyor. Biraz bekleyip yeniden gönderin.'],
+  [/bad_length/, 'Yorum 2 ile 500 karakter arasında olmalıdır.'],
+  [/blocked/, 'Bu hesabın yorum yazması engellenmiştir.'],
+  [/not_signed_in|token-expired|unauthenticated/, 'Oturum kapanmış. Yeniden giriş yapın.'],
+  [/permission-denied/, 'Bu işlem için yetkiniz bulunmuyor.'],
 ];
 /** Turns a server error into a sentence the visitor can act on. */
 export function explain(e: unknown): Problem {
   if (e instanceof Problem) return e;
   const o = e as { message?: string; code?: string } | null, t = `${o?.code ?? ''} ${o?.message ?? e}`;
-  return new Problem(SAY.find(([r]) => r.test(t))?.[1] ?? 'Sunucuya ulaşılamadı. Bağlantını kontrol edip yeniden dene.');
+  return new Problem(SAY.find(([r]) => r.test(t))?.[1] ?? 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.');
 }
 
 export async function connect(): Promise<Backend> {
@@ -69,7 +69,7 @@ export async function connect(): Promise<Backend> {
 }
 
 function off(broken = false): Backend {
-  const no = () => Promise.reject(new Problem(broken ? 'Sunucuya ulaşılamadı. Bağlantını kontrol edip sayfayı yenile.' : 'Üyelik henüz açılmadı.'));
+  const no = () => Promise.reject(new Problem(broken ? 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip sayfayı yenileyin.' : 'Üyelik henüz açılmadı.'));
   return { mode: 'off', broken, watch: (cb) => cb(null), signUp: no, signIn: no, signOut: no, sendReset: no, deleteAccount: no, finish: no, masters: no, comments: no, addComment: no, removeComment: no, visit: no, stats: no, members: no, block: no };
 }
 
@@ -90,7 +90,7 @@ function demo(): Backend {
     watch(cb) { tell = cb; cb(mine(read())); },
     async signUp(username, email) {
       change((d) => {
-        if (d.users.some((u) => foldName(u.username) === foldName(username))) throw new Problem('Bu kullanıcı adı alınmış. Başka bir ad dene.');
+        if (d.users.some((u) => foldName(u.username) === foldName(username))) throw new Problem('Bu kullanıcı adı alınmış. Başka bir ad deneyin.');
         if (d.users.some((u) => u.email === email)) throw explain('auth/email-already-in-use');
         const id = `u${Date.now()}`; d.users.push({ id, username, email, builds: {} }); d.me = id;
       });

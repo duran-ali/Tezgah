@@ -2,6 +2,7 @@ import './admin.css';
 import { el } from '../ui/dom';
 import { explain, MEMBERS, PAGE, type Comment, type Member } from './backend';
 import { Chart, type Point } from './chart';
+import { DEMO } from './config';
 import type { Session } from './session';
 import { addDays, buckets, changes, headlines, startOf, step, type Bucket, type Measure, type Stats, type Unit } from './stats';
 
@@ -91,10 +92,10 @@ function report(d: Stats): HTMLElement[] {
     t1.textContent = `${U.tab} ${M.chart}`; t2.textContent = `Bir önceki ${U.to} göre değişim`;
     const tip = (b: Bucket, c: number | null) => [span(b, unit, false), c === null ? null : `Öncekine göre ${said(c)}`, b.open ? 'Henüz bitmedi' : null].filter((x) => x !== null);
     const points = list.map((b, i): Point => ({ tick: span(b, unit, true), value: b[measure], open: b.open, tip: [`${n(b[measure])} ${M.unit}`, ...tip(b, up[i]!)] }));
-    main.show(points, { label: `${t1.textContent}. Ok tuşlarıyla gez, bütün sayılar aşağıdaki tabloda.`, height: 280, format: (v) => n(v) });
+    main.show(points, { label: `${t1.textContent}. Ok tuşlarıyla gezilebilir, bütün sayılar aşağıdaki tablodadır.`, height: 280, format: (v) => n(v) });
     const any = up.some((c) => c !== null);
     diff.root.hidden = !any; few.hidden = any; few.textContent = `Değişim için arka arkaya en az iki tamamlanmış ${U.one} gerekiyor.`;
-    if (any) diff.show(list.map((b, i): Point => ({ tick: span(b, unit, true), value: up[i]!, tip: up[i] === null ? ['Karşılaştırma yok', span(b, unit, false)] : [said(up[i]!).replace('değişmedi', 'Değişmedi'), span(b, unit, false)] })), { label: `${t2.textContent}. Ok tuşlarıyla gez.`, height: 200, format: percent, cap: 2 });
+    if (any) diff.show(list.map((b, i): Point => ({ tick: span(b, unit, true), value: up[i]!, tip: up[i] === null ? ['Karşılaştırma yok', span(b, unit, false)] : [said(up[i]!).replace('değişmedi', 'Değişmedi'), span(b, unit, false)] })), { label: `${t2.textContent}. Ok tuşlarıyla gezilebilir.`, height: 200, format: percent, cap: 2 });
     note.hidden = !list.some((b) => b.open); note.textContent = `Açık renkli sütun, henüz bitmemiş ${U.one}. Karşılaştırmaya girmez.`;
 
     head.replaceChildren(...['Dönem', 'Kullanıcı', 'Ziyaret', 'İlk kez gelen', 'Yeni üye', `Değişim (${M.unit})`].map((x) => el('th', { scope: 'col' }, x)));
@@ -102,12 +103,12 @@ function report(d: Stats): HTMLElement[] {
   }
 
   const all = d.days.reduce((t, x) => t + x.visits, 0), out = [
-    ...(d.sample ? [el('p.demo', {}, 'Örnek sayılar: gerçek ziyaretler site yayına girince burada birikir.')] : []),
-    el('p.total', {}, el('b', {}, n(all)), el('span', {}, all ? `toplam ziyaret, ${date(first, { day: 'numeric', month: 'long', year: 'numeric' })} gününden beri` : 'toplam ziyaret. Sayım ilk ziyaretle başlar.')),
+    ...(DEMO && d.sample ? [el('p.demo', {}, 'Örnek sayılar: gerçek ziyaretler site yayına alındığında burada birikir.')] : []),
+    el('p.total', {}, el('b', {}, n(all)), el('span', {}, all ? `toplam ziyaret, ${date(first, { day: 'numeric', month: 'long', year: 'numeric' })} tarihinden bu yana` : 'toplam ziyaret. Sayım ilk ziyaretle başlar.')),
     el('div.filters', {}, units, pickRange, dates), tiles,
     el('section', {}, t1, main.root, note), el('section', {}, t2, diff.root, few),
     el('details', {}, el('summary', {}, 'Bütün sayıları tablo olarak göster'), el('div.wide', {}, el('table', {}, el('thead', {}, head), rows))),
-    el('section', {}, el('h3', {}, 'Mekanizmalar'), el('div.wide', {}, el('table', {}, el('thead', {}, el('tr', {}, ...['Mekanizma', 'Bitiren üye', 'Hepsini elle kuran'].map((x) => el('th', { scope: 'col' }, x)))),
+    el('section', {}, el('h3', {}, 'Mekanizmalar'), el('div.wide', {}, el('table', {}, el('thead', {}, el('tr', {}, ...['Mekanizma', 'Tamamlayan üye', 'Hepsini elle kuran'].map((x) => el('th', { scope: 'col' }, x)))),
       el('tbody', {}, ...d.builds.map((b) => el('tr', {}, el('th', { scope: 'row' }, b.calibre), el('td', {}, n(b.n)), el('td', {}, n(b.byHand))))))), el('p.small', {}, `Toplam ${n(d.members)} üye ve ${n(d.comments)} yorum var.`)),
     el('p.small', {}, 'Kullanıcı, o dönemde siteyi en az bir kez açan tarayıcıdır. Aynı kişi telefonda ve bilgisayarda iki kez sayılır. Yarım saat içindeki yeni açılışlar tek ziyarettir. Kim olduğu ve adresi kaydedilmez.'),
   ];
@@ -144,7 +145,7 @@ function comments(s: Session) {
     const li = el('li', {}, el('p.by', {}, el('b', {}, c.username), el('span', {}, `${c.calibre ? `${c.calibre}, ` : ''}${DAY.format(c.at)}`)), el('p', {}, c.body), el('div.acts', {}, sure('Yorumu sil', 'Silmeyi onayla', async () => { await s.backend.removeComment(c.id); const near = (li.nextElementSibling ?? li.previousElementSibling)?.querySelector('button'); li.remove(); near?.focus(); })));
     return li;
   });
-  return el('div', {}, el('h3', {}, 'Son yorumlar'), el('p.small', {}, 'Yazanın yeni yorum yapmasını Üyeler bölümünden engelleyebilirsin.'), list, ...parts);
+  return el('div', {}, el('h3', {}, 'Son yorumlar'), el('p.small', {}, 'Bir üyenin yeni yorum yazması Üyeler bölümünden engellenebilir.'), list, ...parts);
 }
 function members(s: Session) {
   const list = el('tbody');
@@ -152,5 +153,5 @@ function members(s: Session) {
     const act = el('td'), draw = () => act.replaceChildren(sure(m.blocked ? 'İzin ver' : 'Engelle', m.blocked ? 'İzni onayla' : 'Engeli onayla', async () => { await s.backend.block(m.id, !m.blocked); m.blocked = !m.blocked; draw(); act.querySelector('button')?.focus(); }));
     draw(); return el('tr', {}, el('th', { scope: 'row' }, m.username), el('td', {}, n(m.points)), el('td', {}, n(m.builds)), el('td', {}, SHORT.format(m.joined)), act);
   });
-  return el('div', {}, el('h3', {}, 'Üyeler, en yeniden eskiye'), el('p.small', {}, 'Engellediğin üye yeni yorum yazamaz, puanları ve eski yorumları kalır.'), el('div.wide', {}, el('table.people', {}, el('thead', {}, el('tr', {}, ...['Ad', 'Puan', 'Mekanizma', 'Katılma', 'Yorum'].map((x) => el('th', { scope: 'col' }, x)))), list)), ...parts);
+  return el('div', {}, el('h3', {}, 'Üyeler, en yeniden eskiye'), el('p.small', {}, 'Engellenen üye yeni yorum yazamaz, puanları ve eski yorumları korunur.'), el('div.wide', {}, el('table.people', {}, el('thead', {}, el('tr', {}, ...['Ad', 'Puan', 'Mekanizma', 'Katılma', 'Yorum'].map((x) => el('th', { scope: 'col' }, x)))), list)), ...parts);
 }

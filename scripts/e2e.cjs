@@ -42,7 +42,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     const open = (k) => p.waitForFunction((k) => { const w = window.saat.debug.showcase.watch; return !w.moving && Math.abs(w.openness - k) < 1e-6; }, k, { timeout: 30000 });
     // The watch takes itself apart, and the button puts it back together.
     await open(1); assert.equal(await on(), true); assert.equal(await p.evaluate(() => window.saat.debug.showcase.watch.cal.id), cal);
-    assert.match(await p.locator('.hint').innerText(), new RegExp(`^Bu bir ${cal}\\.`));
+    assert.match(await p.locator('.hint').innerText(), new RegExp(`^Kalibre ${cal}\\.`));
     // It opens with the dial towards the visitor and to the upper right.
     { const d = await p.evaluate(() => { const r = window.saat.debug.showcase.watch.root; return r.position.clone().set(0, -1, 0).applyQuaternion(r.quaternion).toArray(); }); assert.ok(d[0] > 0.3 && d[1] > 0.2 && d[2] > 0.3, `the dial looks along ${d}`); }
     // Left alone it turns slowly. At no moment does a part leave the picture or hide behind the end of the column.
@@ -94,7 +94,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     assert.deepEqual(await p.evaluate(() => { const { watch: w, showcase: h } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, h.watch.root.visible]; }), [true, true, false]);
     await wait(250); // Chromium drops a wheel notch in the very last moment of a smooth scroll
     await p.mouse.wheel(0, -100); await p.waitForFunction(() => scrollY === 0 && window.saat.debug.showcase.watch.root.visible);
-    await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
+    await p.getByRole('link', { name: 'Saat seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
     // The long page below scrolls freely.
     await wait(300); await p.mouse.wheel(0, 100); await wait(700); assert.equal(await p.evaluate(() => Math.round(scrollY - innerHeight)), 100);
     // A finger: up and down scrolls the page, sideways turns the watch, a tap asks.
@@ -149,13 +149,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     // Every tray picture is there.
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.card canvas')].filter((c) => !c.getContext('2d').getImageData(0, 0, 184, 184).data.some((v) => v)).length), 0);
     // By keyboard alone, part after part.
-    await button('Benim için yerleştir').focus(); for (const n of [4, 5]) { await p.keyboard.press('Enter'); await p.waitForFunction((n) => window.saat.debug.assembly.installed.size === n && !window.saat.debug.watch.busy, n, { timeout: 30000 }); await p.waitForFunction(() => document.activeElement?.closest('.guide')); }
+    await button('Otomatik yerleştir').focus(); for (const n of [4, 5]) { await p.keyboard.press('Enter'); await p.waitForFunction((n) => window.saat.debug.assembly.installed.size === n && !window.saat.debug.watch.busy, n, { timeout: 30000 }); await p.waitForFunction(() => document.activeElement?.closest('.guide')); }
     // A second finger in the tray does not take over the part in hand.
     assert.deepEqual(await p.evaluate(() => { const [a, b] = document.querySelectorAll('.card'), at = (c, type, id, x, y) => { c.setPointerCapture = () => {}; c.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, button: 0, bubbles: true })); };
       at(a, 'pointerdown', 1, 10, 10); at(a, 'pointermove', 1, 400, 300); at(b, 'pointerdown', 2, 10, 90); at(b, 'pointerup', 2, 10, 90); const held = document.querySelectorAll('.card.held').length; at(a, 'pointerup', 1, 10, 500); return [held, document.querySelectorAll('.card.held').length, document.body.style.cursor]; }), [1, 0, '']);
     // Winding stops with the key, even when the spring was full before.
     await p.evaluate(([k, all]) => localStorage.setItem(k, JSON.stringify({ v: 1, parts: all })), [key(cal), all]); await p.reload(); await p.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await p.evaluate(() => { const a = window.saat; a.debug.stage.composer.render = () => {}; a.enter(false); a.debug.movement.wind = a.debug.movement.cal.windTurns - 0.05; });
-    await button('Kur (basılı tut)').focus(); await p.keyboard.down('Space'); await p.waitForFunction(() => window.saat.debug.movement.full); await p.waitForTimeout(300); await p.keyboard.up('Space'); assert.equal(await p.evaluate(() => window.saat.debug.movement.winding), false);
+    await button('Kur (basılı tutun)').focus(); await p.keyboard.down('Space'); await p.waitForFunction(() => window.saat.debug.movement.full); await p.waitForTimeout(300); await p.keyboard.up('Space'); assert.equal(await p.evaluate(() => window.saat.debug.movement.winding), false);
     // Without motion a new window size must not leave an empty welcome screen.
     { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await q.waitForTimeout(500);
       await q.evaluate(() => { const s = window.saat.debug.stage, r = s.composer.render.bind(s.composer), z = s.resize.bind(s); window.last = ''; s.composer.render = (d) => { window.last = 'drawn'; r(d); }; s.resize = () => { window.last = 'wiped'; z(); }; }); await q.setViewportSize({ width: 500, height: 640 }); await q.waitForFunction(() => window.last === 'drawn'); await q.waitForTimeout(500); assert.equal(await q.evaluate(() => window.last), 'drawn'); await q.close(); }
@@ -266,7 +266,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     assert.equal(await p.evaluate(() => window.saat.debug.watch.side), 'back');
     // A guest's points wait and move to the new account.
     await p.evaluate(() => window.saat.debug.session.finish('7001', true)); assert.equal(await points(), '200');
-    await p.getByRole('button', { name: 'Puanımı hesaba yaz' }).click();
+    await p.getByRole('button', { name: 'Puanı hesaba aktar' }).click();
     await p.locator('dialog [name=username]').fill('a b!'); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('deneme-1234');
     await p.locator('dialog button[type=submit]').click(); await p.getByText('Kullanıcı adı 3 ile 20').waitFor(); if (out) await p.screenshot({ path: `${out}/site-signup.png` });
     await p.locator('dialog [name=username]').fill('Şule_7'); await p.locator('dialog button[type=submit]').click(); await p.locator('dialog.account').waitFor({ state: 'hidden' });
@@ -283,13 +283,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor(); assert.equal(await points(), '0');
     await p.locator('.who').click(); await fill('E-posta', 'yok@example.com'); await fill('Şifre', 'xxxxxxxx'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
     await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'Şule_7 200 puan' }).waitFor();
-    await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await fill('Şifren', 'deneme-1234'); await p.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' }).click(); await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.getByText('Liste boş').waitFor();
+    await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabı sil' }).click(); await fill('Şifre', 'deneme-1234'); await p.getByRole('button', { name: 'Hesabı kalıcı olarak sil' }).click(); await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.getByText('Liste boş').waitFor();
     assert.deepEqual(errors, []); console.log('E2E site OK'); await b.close(); return;
   }
   if (part === 'admin') {
     const press = (n) => p.locator('.admin').getByRole('button', { name: n, exact: true }).click(), title = (i) => p.locator('.admin section h3').nth(i).textContent(), cols = () => p.locator('.chart').first().locator('.col').count();
     // The address leads a guest to the sign-in form, and on to the page.
-    await p.evaluate(() => { location.hash = 'yonetici'; }); await p.locator('dialog.account[open]').waitFor(); await p.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
+    await p.evaluate(() => { location.hash = 'yonetici'; }); await p.locator('dialog.account[open]').waitFor(); await p.getByRole('button', { name: 'Yeni hesap oluştur' }).click();
     await p.locator('dialog [name=username]').fill('Ada'); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('deneme-1234'); await p.locator('dialog button[type=submit]').click(); await p.locator('.admin .tiles').waitFor();
     for (const [width, height] of [[1280, 800], [390, 780], [844, 390], [320, 640]]) {
       await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
@@ -327,7 +327,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     for (;;) {
       const next = await st(() => window.saat.debug.assembly.next?.id); if (!next) return;
       const go = p.getByRole('button', { name: 'Sonraki parçaya geç' }); if (await go.isVisible()) { await go.click(); await idle(); }
-      await p.getByRole('button', { name: 'Benim için yerleştir' }).click();
+      await p.getByRole('button', { name: 'Otomatik yerleştir' }).click();
       await p.waitForFunction((n) => window.saat.debug.assembly.installed.has(n) && !window.saat.debug.watch.busy, next);
       if (next === id) return idle();
     }
@@ -338,9 +338,9 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   if (part === 'a') {
   // Wrong order is refused with a reason.
   await p.locator('.card', { hasText: /^Zemberek$/ }).click(); await idle();
-  await p.getByRole('button', { name: 'Benim için yerleştir' }).click();
-  assert.match(await p.locator('.note').innerText(), /Önce şunlar yerinde olmalı: Zemberek kovanı/); await shot('ui-refused');
-  await p.getByRole('button', { name: /Sıradakine dön/ }).click(); await idle();
+  await p.getByRole('button', { name: 'Otomatik yerleştir' }).click();
+  assert.match(await p.locator('.note').innerText(), /Önce şu parçalar yerinde olmalıdır: Zemberek kovanı/); await shot('ui-refused');
+  await p.getByRole('button', { name: /Sıradaki parçaya dön/ }).click(); await idle();
 
   // Drag and drop the main plate.
   const dragTo = async (name, id, dx = 0) => {
@@ -350,7 +350,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.mouse.move(c.x + 40, c.y + 40); await p.mouse.down(); await p.mouse.move(c.x + 120, c.y + 60, { steps: 3 }); await p.mouse.move(at[0] + dx, at[1], { steps: 6 });
   };
   await dragTo('Ana platin', 'plate', 160); await shot('ui-drag'); await p.mouse.up();
-  assert.match(await p.locator('.note').innerText(), /Biraz daha yaklaş/);
+  assert.match(await p.locator('.note').innerText(), /biraz daha yaklaştırıp/);
   await dragTo('Ana platin', 'plate'); await p.mouse.up();
   await p.waitForFunction(() => window.saat.debug.assembly.installed.has('plate')); await idle();
 
@@ -362,13 +362,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   await p.getByRole('heading', { name: 'Zemberek artık kurulabilir' }).waitFor();
   await holdWind(1500); const m = await mv(); assert.ok(m.wind > 0.4, 'wound ' + m.wind); await shot('ui-wound');
   await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForFunction(() => window.saat.debug.movement.wind === 0);
-  await p.getByText('Eşapman olmadan saat olmaz').waitFor();
+  await p.getByText('Eşapman olmadan saat çalışmaz').waitFor();
 
   }
   if (part === 'b') {
   await until('palletBridge'); await holdWind(600); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText('Palet taşı kaçış çarkını yakaladı').waitFor();
   await p.getByRole('button', { name: 'Sonraki parçaya geç' }).click(); await idle();
-  await p.getByRole('button', { name: 'Benim için yerleştir' }).click(); assert.match(await p.locator('.note').innerText(), /Boşalt/);
+  await p.getByRole('button', { name: 'Otomatik yerleştir' }).click(); assert.match(await p.locator('.note').innerText(), /Boşalt/);
   await p.getByRole('button', { name: 'Boşalt' }).click(); await p.waitForFunction(() => window.saat.debug.movement.wind === 0);
   await until('balanceBridge'); await holdWind(3000); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(1500);
   const a = await mv(), t0 = Date.now(); await p.waitForTimeout(3000); const c = await mv(), el = (Date.now() - t0) / 1000;
@@ -399,7 +399,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
     await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(2500); await shot('ui-shake'); await p.mouse.up();
     assert.ok((await mv()).wind > w0, 'rotor winds'); await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
-  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText(`${POINTS} puan kazandın`).waitFor(); await shot('ui-final');
+  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText(`${POINTS} puan kazanıldı`).waitFor(); await shot('ui-final');
   if (cal === '7750') {
     const button = (name) => p.getByRole('button', { name, exact: true }), time = () => st(() => window.saat.debug.movement.chronoTime); assert.equal(await button('Sıfırla').isDisabled(), true);
     await button('Kronografı başlat').click(); await p.waitForTimeout(1500); assert.equal(await button('Sıfırla').isDisabled(), true); assert.ok(await time() > 1); await shot('ui-chrono');
