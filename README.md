@@ -40,7 +40,7 @@ node scripts/e2e.cjs site                                     # ana sayfa, üyel
 Site kendiliğinden yayınlanmaz. Sırasıyla:
 
 1. Boş bir Supabase projesinde `supabase/migrations` altındaki SQL'i çalıştır.
-2. Supabase'de Authentication > URL Configuration altında site adresini gir: `https://duran-ali.github.io/watchmaker/`.
+2. Supabase'de Authentication > URL Configuration altında site adresini gir: `https://duran-ali.github.io/WatchMaker/`.
 3. Onay ve şifre e-postaları için kendi SMTP hizmetini bağla. Supabase'in deneme e-postaları çok sınırlıdır.
 4. GitHub'da Settings > Secrets and variables > Actions > Variables altına `SUPABASE_URL` ve `SUPABASE_PUBLISHABLE_KEY` ekle. İkisi de herkese açık değerlerdir. `secret` anahtarı hiçbir yere yazma.
 5. Settings > Pages altında kaynağı "GitHub Actions" yap ve Actions sekmesinden "Siteyi yayınla" işini başlat.
