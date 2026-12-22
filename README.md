@@ -11,7 +11,7 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA 2893-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 62 | İkinci saat dilimi (GMT) |
 | ETA 7750 | Otomatik | 30 mm | 28.800 | 48 sa | 79 | Kronograf, gün ve tarih |
 
-Ana sayfa her girişte altı saatten başka biriyle açılır. Saat parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir, çarklar çalışmaya ve saat yavaşça dönmeye devam eder. Dokununca dönüş durur, bırakınca birkaç saniye sonra sürer. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. Yaklaşınca “Kaydır” ile görüntüyü taşıyabilirsin, telefonda iki parmak da aynı işi görür. “Topla” saati yeniden birleştirir ve ilk durumuna getirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır.
+Ana sayfa her girişte altı saatten başka biriyle açılır. Saat parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir, çarklar çalışmaya ve saat yavaşça dönmeye devam eder. Dokununca dönüş durur, bırakınca birkaç saniye sonra sürer. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. Yaklaşınca “Kaydır” ile görüntüyü taşıyabilirsin, telefonda iki parmak da aynı işi görür. “Topla” saati yeniden birleştirir ve ilk durumuna getirir. Aynı görünüm saat seçme ekranında ve atölyede de “Genişlet” düğmesiyle açılır.
 
 2893-2'de tepenin orta kademesi bir yöne çevrilince tarihi, öbür yöne çevrilince 24 saat ibresini ilerletir. 7750'de kronografı başlatır, durdurur ve sıfırlarsın, kamın, çekicin ve salınan pinyonun hareketini arka camdan izlersin.
 

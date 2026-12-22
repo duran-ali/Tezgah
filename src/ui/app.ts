@@ -275,7 +275,7 @@ export class App implements Host {
     this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = false;
     this.watch.setGlass(false);
     this.watch.clear(); for (const p of this.cal.parts) this.watch.show(p.id);
-    this.slideMode(false); this.leaveApart();
+    this.slideMode(false); this.leaveApart(); this.shutPoster();
     // The poster watch runs and shows the visitor's own time and date.
     tellTime(this.demo);
     this.watch.turnTo('dial'); this.home.reset(); this.home.refresh();
@@ -288,9 +288,13 @@ export class App implements Host {
   private fitPoster() {
     const { textHeight, numeral } = this.home, s = document.documentElement.style;
     // On an upright screen the watch sits between the number and the text, and the bracelet ends there.
-    const above = numeral.offsetTop + numeral.offsetHeight + 6, below = textHeight + 4;
+    const above = this.apart ? -40 : numeral.offsetTop + numeral.offsetHeight + 6, below = textHeight + 4;
     s.setProperty('--above', `${above}px`); s.setProperty('--below', `${below}px`);
     if (this.scene !== 'poster') return;
+    if (this.apart) {
+      const [a, b] = this.watch.span, v = this.stage.column(b - a - 6, this.home.room(upright()));
+      this.whole = v.dist; this.stage.look(v.pos, v.target, v.aside); return;
+    }
     const [pos, target] = this.heroView();
     if (upright()) {
       this.stage.resize(); // the new shape decides the scale
@@ -311,13 +315,14 @@ export class App implements Host {
       stage.render(0);
       const c = stage.renderer.domElement, s = home.stills[was]; s.width = c.width; s.height = c.height; s.getContext('2d')!.drawImage(c, 0, 0);
     }
-    this.scene = to; this.stale = true;
+    this.scene = to; this.stale = true; if (this.sliding) this.slideMode(false);
+    this.stage.controls.enabled = to === 'poster' && this.apart;
     if (to === 'none') return;
     const up = to === 'welcome';
     document.documentElement.classList.toggle('welcoming', up);
     this.showcase.watch.root.visible = up; this.watch.root.visible = !up;
     stage.floating = up;
-    if (!up) { stage.poster = true; this.fitPoster(); stage.settle(); }
+    if (!up) { stage.poster = true; stage.tall = this.apart; this.fitPoster(); stage.settle(); }
   }
   async pick(id: CalibreId) {
     if (this.switching || id === this.cal.id) return;
@@ -347,7 +352,7 @@ export class App implements Host {
     this.watch.setGlass(this.glass);
     this.worn = !this.assembly.next; this.watch.wear(this.worn ? 'bench' : null);
     this.message = ''; this.stateNote = ''; this.focusPart = null;
-    this.slideMode(false); this.leaveApart(); this.framing(); this.rebuildTray(); this.toStep();
+    this.slideMode(false); this.leaveApart(); this.shutPoster(); this.stage.controls.enabled = true; this.framing(); this.rebuildTray(); this.toStep();
   }
 
   // ---------- taken apart ----------
@@ -359,6 +364,30 @@ export class App implements Host {
     if (f > 1 && spot) this.showcase.focus(spot); // closer to the part that was asked about
     this.showcase.closer(f); this.stale = true;
   }
+  /** The chosen movement on the poster is apart; it then turns slowly until somebody takes it in hand. */
+  private apart = false; private whole = 0; private idle = 0; private pace = 0; private taken = false;
+  expandPoster() {
+    const on = !this.apart; this.ask(null); this.apart = on; this.slideMode(false);
+    this.watch.expand(on, !this.moves, true); this.stage.tall = this.stage.dark = on; this.stage.controls.enabled = on; this.idle = this.pace = 0; this.taken = false; this.stage.orbit = 0;
+    document.documentElement.classList.toggle('apart', on); this.home.opened(on); this.home.turned(this.watch.side);
+    this.fitPoster(); if (!this.moves) this.stage.settle();
+  }
+  private shutPoster() {
+    this.apart = false; this.stage.tall = this.stage.dark = false; this.stage.orbit = 0; this.stage.controls.enabled = false;
+    document.documentElement.classList.remove('apart'); this.home.opened(false);
+  }
+  zoomPoster(f: number) {
+    this.idle = this.pace = 0; this.taken = true;
+    if (f < 1 && this.stage.distance / f > this.whole * 0.98) this.fitPoster(); // the whole watch fits again
+    else this.stage.closer(f, f > 1 ? this.bubble.spot : null);
+  }
+  private wander(dt: number) {
+    const free = this.moves && this.apart && !this.watch.moving && !this.bubble.id && !this.held && !this.sliding && !this.stage.gliding && this.stage.distance > this.whole * 0.95;
+    this.idle = free ? this.idle + dt : 0;
+    this.pace = this.idle > (this.taken ? 5 : 0.6) ? this.pace + (1 / 50 - this.pace) * (1 - Math.exp(-dt / 0.8)) : 0;
+    this.stage.orbit = this.pace;
+  }
+  private held = false;
   private sliding = false;
   /** Dragging slides the picture instead of turning the watch. */
   slideMode(on: boolean) {
@@ -387,14 +416,19 @@ export class App implements Host {
     if (!hit) { this.bubble.hide(); return; }
     const { id } = hit, p = id === 'case' || id === 'bracelet' ? null : w.cal.info(id);
     w.mark(hit.object); this.home.hinted();
-    this.bubble.show(hit, p ? { name: p.name, en: p.en, text: p.brief ?? p.why } : BODY[id as keyof typeof BODY], w === this.watch ? this.stageBox : this.home.welcome);
+    this.bubble.show(hit, p ? { name: p.name, en: p.en, text: p.brief ?? p.why } : BODY[id as keyof typeof BODY], w !== this.watch ? this.home.welcome : this.inMenu ? this.home.poster : this.stageBox);
     if (w !== this.watch && this.showcase.near) this.showcase.focus(this.bubble.spot!);
   }
   /** Fingers and mouse on the picture: turning and zooming the welcome watch, and asking about a part. */
   private gestures() {
     const c = this.stage.renderer.domElement, down = new Map<number, { x: number; y: number }>();
     let moved = 0, gap = 0, last = 0;
-    const hero = () => this.inMenu && this.scene === 'welcome';
+    const hero = () => this.inMenu && this.scene === 'welcome', poster = () => this.inMenu && this.scene === 'poster' && this.apart;
+    const { controls } = this.stage;
+    controls.addEventListener('start', () => { this.held = this.taken = true; }); controls.addEventListener('end', () => { this.held = false; });
+    // On the front page the wheel belongs to the page, unless it stands for two fingers on a touchpad.
+    this.stageBox.addEventListener('wheel', (e) => { controls.enableZoom = !this.inMenu || e.ctrlKey; }, { capture: true, passive: true });
+    this.stageBox.addEventListener('pointerdown', () => { controls.enableZoom = true; }, { capture: true });
     const spread = () => { const [a, b] = [...down.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
     let slid = false, button = 0;
     c.addEventListener('pointerdown', (e) => {
@@ -425,13 +459,13 @@ export class App implements Host {
     c.addEventListener('pointerup', end(true)); c.addEventListener('pointercancel', end(false));
     c.addEventListener('contextmenu', (e) => { if (hero()) e.preventDefault(); });
     // Two fingers belong to the watch; without this the browser may take them for scrolling.
-    for (const t of ['touchstart', 'touchmove'] as const) c.addEventListener(t, (e) => { if (hero() && e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+    for (const t of ['touchstart', 'touchmove'] as const) c.addEventListener(t, (e) => { if ((hero() || poster()) && e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
     c.addEventListener('wheel', (e) => { if (hero() && e.ctrlKey) { e.preventDefault(); this.zoomHero(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
   }
   /** Finds the part under a tap. A finger is thicker than a balance staff, so the surroundings count as well. */
   private touch(e: PointerEvent) {
     const hero = this.inMenu && this.scene === 'welcome', watch = hero ? this.showcase.watch : this.watch;
-    if (!hero && (this.inMenu || !watch.expanded)) return;
+    if (!hero && ((this.inMenu && !this.apart) || !watch.expanded)) return;
     const box = this.stage.renderer.domElement.getBoundingClientRect();
     const at = (dx: number, dy: number) => watch.hit(new Vector2(((e.clientX + dx - box.left) / box.width) * 2 - 1, -((e.clientY + dy - box.top) / box.height) * 2 + 1), this.stage.camera);
     let hit = at(0, 0);
@@ -707,7 +741,8 @@ export class App implements Host {
     if (this.inMenu) this.demo.wind = this.cal.windTurns * 0.9; else this.stepSetting(dt);
     m.step(dt);
     this.watch.update(dt, m);
-    if (!this.inMenu) {
+    if (this.inMenu) this.wander(dt);
+    else {
       if (was && !m.running && m.wind === 0) { this.stateNote = m.caps.mode === 'freewheel' ? 'Bütün güç birkaç saniyede boşaldı. Eşapman olmadan saat olmaz.' : 'Zemberek bitti, saat durdu. Yeniden kurabilirsin.'; }
       this.watchProof(dt); this.readouts();
     }

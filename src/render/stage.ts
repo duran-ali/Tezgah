@@ -68,21 +68,30 @@ export class Stage {
   private darkroom: Texture | null = null;
   private afloat = false;
   private aside = new Vector2();
+  private asideTo = new Vector2();
   private reach(x: number, y: number) { const c = this.sun.shadow.camera; Object.assign(c, { left: -x, right: x, top: y, bottom: -y, near: 20, far: 700 }); c.updateProjectionMatrix(); }
   /** Welcome screen: a watch floating in its own light. The camera follows `shot`. */
   set floating(on: boolean) {
     if (on === this.afloat) return;
-    this.afloat = on; this.goal = null;
+    this.afloat = on; this.goal = null; this.aside.set(0, 0); this.asideTo.set(0, 0);
     if (on) { this.poster = true; this.floor.visible = false; this.darkroom ??= floatingEnvironment(this.renderer); }
-    this.scene.environment = on ? this.darkroom : this.studio; this.scene.environmentIntensity = on ? 1 : 0.95;
-    if (on) this.sun.position.set(-62, 88, 96).multiplyScalar(1.6); else this.sun.position.set(-70, 130, -62); this.sun.intensity = on ? 1.7 : 2.6;
+    this.mood = this.moodTo; this.light();
+    if (on) this.sun.position.set(-62, 88, 96).multiplyScalar(1.6); else this.sun.position.set(-70, 130, -62);
     if (on) this.reach(105, 105); else this.reach(120, 110);
     this.resize();
+  }
+  /** 0 is the bright studio, 1 the darker room of the welcome screen, in which steel seen from the side keeps its shape. */
+  private mood = 0; private moodTo = 0;
+  set dark(on: boolean) { this.moodTo = on ? 1 : 0; }
+  private light() {
+    const k = this.afloat ? 1 : this.mood, dark = k > 0.5; if (dark) this.darkroom ??= floatingEnvironment(this.renderer);
+    // One room fades out before the other fades in.
+    this.scene.environment = dark ? this.darkroom : this.studio; this.scene.environmentIntensity = dark ? 2 * k - 1 + 0.5 * (2 - 2 * k) : 0.95 - 0.9 * k; this.sun.intensity = 2.6 - 0.9 * k;
   }
   /** Places the camera of the welcome screen. `aside` moves the picture by a fraction of the frame, to leave room for text. */
   shot(pos: Vector3, target: Vector3, aside: [number, number]) {
     this.camera.position.copy(pos); this.camera.lookAt(target);
-    if (aside[0] !== this.aside.x || aside[1] !== this.aside.y) { this.aside.set(...aside); this.resize(); }
+    if (aside[0] !== this.aside.x || aside[1] !== this.aside.y) { this.aside.set(...aside); this.offset(); }
   }
   /** Parts standing high above the bench need the lamp further up, or they would throw no shadow. */
   set tall(on: boolean) {
@@ -103,21 +112,48 @@ export class Stage {
     const free = Math.max(0.2, 1 - Math.max(0, 2 * this.lift) / h);
     if (!this.afloat) this.camera.fov = Math.max(this.camera.fov, (Math.atan((Math.tan(Math.PI / 15) * 0.72) / free) * 360) / Math.PI);
     // Raise the picture so the control bars do not cover the watch.
-    if (this.afloat) this.camera.setViewOffset(w, h, -this.aside.x * w, this.aside.y * h, w, h);
-    else this.camera.setViewOffset(w, h, 0, this.lift, w, h);
-    this.camera.updateProjectionMatrix();
+    this.offset();
+  }
+  private offset() {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.camera.setViewOffset(w, h, -this.aside.x * w, this.aside.y * h + (this.afloat ? 0 : this.lift), w, h); this.camera.updateProjectionMatrix();
+  }
+  /** The view from which an upright column, `high` above the watch, fills a box of the picture given in pixels. It stays inside while the camera goes round it. */
+  column(high: number, box: { l: number; r: number; t: number; b: number }) {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight), cam = new PerspectiveCamera(this.camera.fov, w / h, 1, 4000), target = new Vector3(0, high / 2, 0);
+    const pts: Vector3[] = [], v = new Vector3(), dir = new Vector3(0.433, 0.5, 0.75), up = (d: number) => target.clone().addScaledVector(dir, d);
+    for (const [y, r] of [[-5, 24], [high, 20]] as const) for (let i = 0; i < 16; i++) pts.push(new Vector3(r * Math.cos((i * Math.PI) / 8), y, r * Math.sin((i * Math.PI) / 8)));
+    const seen = (d: number) => {
+      cam.position.copy(up(d)); cam.lookAt(target); cam.updateMatrixWorld(); const e = { l: 9e9, r: -9e9, t: 9e9, b: -9e9 };
+      for (const p of pts) { v.copy(p).project(cam); const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h; e.l = Math.min(e.l, x); e.r = Math.max(e.r, x); e.t = Math.min(e.t, y); e.b = Math.max(e.b, y); }
+      return e;
+    };
+    let lo = 60, hi = 1200;
+    for (let i = 0; i < 24; i++) { const d = (lo + hi) / 2, e = seen(d); if (e.r - e.l > box.r - box.l || e.b - e.t > box.b - box.t) lo = d; else hi = d; }
+    const e = seen(hi);
+    return { pos: up(hi), target, dist: hi, aside: [(box.l + box.r - e.l - e.r) / 2 / w, ((e.t + e.b - box.t - box.b) / 2 - this.lift) / h] as [number, number] };
   }
   /** Pixels per millimetre at a distance from the camera. */
   scale(distance: number) { return Math.max(1, this.host.clientHeight) / (2 * distance * Math.tan((this.camera.fov * Math.PI) / 360)); }
   /** Pixels at the bottom of the stage taken by controls. */
   set covered(px: number) { if (Math.abs(px / 2 - this.lift) > 1) { this.lift = px / 2; this.resize(); } }
   /** Jump to the current goal without gliding. */
-  settle() { if (this.goal) { this.camera.position.copy(this.goal.pos); this.controls.target.copy(this.goal.target); this.goal = null; } }
+  settle() { if (this.mood !== this.moodTo) { this.mood = this.moodTo; this.light(); } if (this.goal) { this.camera.position.copy(this.goal.pos); this.controls.target.copy(this.goal.target); this.goal = null; } if (!this.afloat) { this.aside.copy(this.asideTo); this.offset(); } }
 
   set ambientOcclusion(on: boolean) { this.ao.enabled = on; }
 
   /** Glide to a view. */
-  look(pos: Vector3, target = new Vector3()) { this.goal = { pos, target }; }
+  look(pos: Vector3, target = new Vector3(), aside: [number, number] = [0, 0]) { this.goal = { pos, target }; this.asideTo.set(...aside); }
+  get gliding() { return this.goal !== null; }
+  /** How far the camera is, or will be, from what it looks at. */
+  get distance() { return this.goal ? this.goal.pos.distanceTo(this.goal.target) : this.camera.position.distanceTo(this.controls.target); }
+  /** Goes closer by a factor, or away with less than 1; towards `spot` if there is one. */
+  closer(f: number, spot?: Vector3 | null) {
+    const { pos, target } = this.goal ?? { pos: this.camera.position, target: this.controls.target }, to = (spot ?? target).clone();
+    this.goal = { pos: pos.clone().sub(target).setLength(Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, pos.distanceTo(target) / f))).add(to), target: to };
+  }
+  /** Goes round the watch by itself, in turns a second. */
+  set orbit(turns: number) { this.controls.autoRotate = turns > 0; this.controls.autoRotateSpeed = turns * 60; }
 
   render(dt: number) {
     if (this.goal) {
@@ -125,7 +161,11 @@ export class Stage {
       this.camera.position.lerp(this.goal.pos, k); this.controls.target.lerp(this.goal.target, k);
       if (this.camera.position.distanceTo(this.goal.pos) < 0.05) this.goal = null;
     }
-    if (!this.afloat) this.controls.update(dt);
+    if (!this.afloat) {
+      if (this.mood !== this.moodTo) { const d = this.moodTo - this.mood; this.mood = Math.abs(d) <= dt / 0.8 ? this.moodTo : this.mood + (Math.sign(d) * dt) / 0.8; this.light(); }
+      if (this.aside.distanceToSquared(this.asideTo) > 1e-9) { this.aside.lerp(this.asideTo, 1 - Math.exp(-dt / 0.28)); this.offset(); }
+      this.controls.update(dt);
+    }
     this.composer.render(dt);
     // Drop costly effects when the machine cannot keep up.
     this.slow = dt > 1 / 28 ? this.slow + dt : Math.max(0, this.slow - dt * 2);

@@ -27,6 +27,9 @@ export interface Host {
   /** Takes the watch on the welcome screen apart, or puts it together. */
   expandHero(): void;
   zoomHero(f: number): void;
+  /** The same for the chosen movement on the poster. */
+  expandPoster(): void;
+  zoomPoster(f: number): void;
   /** Dragging slides the picture, or turns the watch again. */
   slideHero(): void;
 }
@@ -50,7 +53,14 @@ export class Home {
   private readonly list = el('ol.comments');
   private readonly more = el('button.quiet', { type: 'button', hidden: true, onclick: () => void this.loadComments(false) }, 'Eski yorumları göster');
   private readonly write = el('div.write');
-  private side: 'back' | 'dial' = 'dial';
+  /** The poster's own buttons for the exploded view. */
+  private open = false;
+  private readonly apart = el('button.quiet', { type: 'button', onclick: () => this.host.expandPoster() });
+  private readonly turn = el('button.quiet', { type: 'button', onclick: () => { this.turned(this.host.flip()); } }, 'Çevir');
+  private readonly slidePoster = el('button.quiet.slide', { type: 'button', 'aria-pressed': 'false', onclick: () => this.host.slideHero() }, 'Kaydır');
+  private readonly views = el('div.look', { role: 'group', 'aria-label': 'Görünüm' }, this.slidePoster,
+    ...([['Uzaklaş', '−', 1 / 1.45], ['Yaklaş', '+', 1.45]] as const).map(([label, sign, f]) => el('button.quiet', { type: 'button', 'aria-label': label, onclick: () => this.host.zoomPoster(f) }, sign)));
+  private readonly line = el('p');
   private oldest: Comment | undefined;
   private signedAs: string | null | undefined;
 
@@ -93,11 +103,12 @@ export class Home {
     const facts: [string, string][] = [['Çap', `${number(S.diameter)} mm`], ['Kurma', S.automatic ? 'Otomatik' : 'Elle'], ['Vuruş', `${number(S.beatsPerHour)} / saat`], ['Güç', `${S.reserveHours} saat`], ['Taş', String(S.jewels)]];
     this.poster.querySelector('.pitch')!.replaceChildren(
       el('h2', {}, el('span.sr', {}, `${id}. `), 'Bu saati sen kuracaksın'),
-      el('p', {}, S.tagline),
+      this.line,
       el('dl.facts', {}, ...facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))),
       el('div.actions', {}, el('button.primary', { type: 'button', onclick: () => host.enter(false) }, n ? `Devam et (${n}/${all})` : 'Atölyeye gir'),
         n ? el('button.quiet', { type: 'button', onclick: () => host.enter(true) }, 'Baştan başla') : null,
-        el('button.quiet', { type: 'button', onclick: (e: Event) => { this.side = host.flip(); (e.currentTarget as HTMLElement).textContent = this.turnLabel; } }, this.turnLabel)));
+        this.apart, this.turn, this.views));
+    this.opened(this.open);
     this.poster.querySelector('.picker')!.replaceChildren(...CALIBRE_IDS.map((c) => el('button', { type: 'button', 'data-calibre': c, 'aria-pressed': String(c === id), onclick: () => void this.choose(c, true) }, c)));
     this.catalogue.replaceChildren(...CALIBRE_IDS.map((c) => {
       const o = spec(c), got = done[c], part = host.progress(c);
@@ -110,19 +121,30 @@ export class Home {
     if (this.near && this.signedAs !== undefined && this.signedAs !== as) { void this.loadMasters(); void this.loadComments(true); }
     this.signedAs = as;
   }
-  get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
+  private part(q: string) { return this.poster.querySelector<HTMLElement>(q)!; }
+  get textHeight() { return this.part('.pitch').offsetHeight + this.part('.picker').offsetHeight; }
+  /** The part of the poster, in pixels, that belongs to the watch once it is taken apart. */
+  room(tall: boolean) {
+    const W = this.poster.clientWidth, H = this.poster.clientHeight, text = this.part('.pitch');
+    return tall ? { l: 24, r: W - 24, t: 22, b: H - this.textHeight - 14 } : { l: text.offsetLeft + text.offsetWidth + 20, r: W - 20, t: H * 0.05, b: H - this.part('.picker').offsetHeight - H * 0.05 };
+  }
+  /** Shows on the poster whether the watch is apart. */
+  opened(on: boolean) {
+    this.open = on; this.apart.textContent = on ? 'Topla' : 'Genişlet'; this.views.hidden = !on;
+    this.line.textContent = on ? 'Bir parçaya dokun, adını ve görevini öğren.' : spec(this.host.current).tagline;
+  }
+  turned(side: 'back' | 'dial') { this.turn.title = side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }
   /** Which watch the welcome screen shows this time. */
   shows(id: CalibreId) {
     this.hint.replaceChildren(el('b', {}, `Bu bir ${id}.`), ' Bir parçaya dokun, adını ve görevini öğren.');
     this.told.textContent = `Arka planda bir ${id}, havada parçalarına ayrılmış halde çalışıyor.`;
   }
   expanded(on: boolean) { this.expand.textContent = on ? 'Topla' : 'Genişlet'; }
-  sliding(on: boolean) { this.slide.setAttribute('aria-pressed', String(on)); }
+  sliding(on: boolean) { for (const b of [this.slide, this.slidePoster]) b.setAttribute('aria-pressed', String(on)); }
   /** Once a part has been asked about, the hint has done its work. */
   hinted() { this.hint.classList.remove('on'); }
   /** The poster always opens on the dial. */
-  reset() { this.side = 'dial'; }
-  private get turnLabel() { return this.side === 'dial' ? 'Mekanizmayı göster' : 'Kadranı göster'; }
+  reset() { this.turned('dial'); }
   private async choose(id: CalibreId, keep: boolean) {
     if (!keep) this.poster.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     await this.host.pick(id);
