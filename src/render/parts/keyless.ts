@@ -12,13 +12,13 @@ const mirror = (r: Ring): Ring => r.map(([x, y]) => [-x, y] as P).reverse();
 const D = DOWN;
 
 /** Group whose local z axis runs along the stem (+y), at stem height. */
-function stemFrame(p: Part) {
+export function stemFrame(p: Part) {
   const outer = new Group(), dy = p.x.L.keyless.dy; outer.rotation.x = -Math.PI / 2; outer.position.y = dy; outer.position.z = p.x.Z.stem;
   const spin = new Group(); outer.add(spin); p.object.add(outer);
   return { outer, spin };
 }
 /** Ring of ratchet (Breguet) or square clutch teeth on an end face. */
-function faceTeeth(n: number, r0: number, r1: number, fill: number): Ring[] {
+export function faceTeeth(n: number, r0: number, r1: number, fill: number): Ring[] {
   return Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU, b = a + (TAU / n) * fill, k = 5;
     const at = (r: number, t: number): P => [r * Math.cos(a + (b - a) * t), r * Math.sin(a + (b - a) * t)];
@@ -47,7 +47,7 @@ export function windingPinion(x: Ctx) {
   const { spin } = stemFrame(p);
   const R = 1.52;
   const phase = (() => {
-    const fine = x.c.spec.automatic, cx = x.at('crownWheel')[0], r = x.pitch(fine ? 'crownFine' : 'crownWheel');
+    const fine = !!x.c.spec.gears.crownFine, cx = x.at('crownWheel')[0], r = x.pitch(fine ? 'crownFine' : 'crownWheel');
     const p1 = toothPhase(Math.atan2(Math.sqrt(r * r - cx * cx), -cx), x.phase(fine ? 'crownFine' : 'crownWheel'), x.teeth('crownWheel'));
     return -Math.PI / 2 - ((0.5 - p1) * TAU) / x.c.spec.windingPinion;
   })();

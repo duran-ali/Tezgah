@@ -326,12 +326,11 @@ export class Movement {
     const { cal } = this;
     const minute = (this.trainTime / 3600) * TAU;
     const arbor = -this.ratchetTurns * TAU;
-    const roots: Partial<Record<Shaft, number>> = { fourth: minute * 60, arbor, cannon: minute + this.setOffset };
+    const roots: Partial<Record<Shaft, number>> = { fourth: minute * 60, centre: minute, arbor, cannon: minute + this.setOffset };
     if (cal.spec.automatic) roots.rotor = this.rotor;
     if (cal.spec.chronograph) Object.assign(roots, this.counters());
     if (cal.spec.gmt) roots.gmt = (this.gmtTime / DAY) * TAU;
     const a = { ...this.zero, ...cal.solve(roots) };
-    // The centre wheel carries the minute arbor, so it exists even in a train that skips it.
     if (this.crown === 'date' && cal.spec.crown.includes('date')) a.setting -= (this.correctorTurn * cal.teeth('corrector')) / cal.teeth('setting');
     a.corrector = this.correctorTurn;
     // At rest the impulse jewel sits in the fork; without a balance the lever is banked.

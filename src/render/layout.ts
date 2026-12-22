@@ -1,5 +1,6 @@
 import type { Calibre, CalibreId } from '../sim/calibre';
 import { DEG, type Vec2 } from '../sim/constants';
+import { l7750 } from './layout7750';
 import { circle, clip, disc, move, region, rotate, round, slot, union, type P, type Region, type Ring } from '../geo/poly';
 
 export const PLATE_R = 18.3;
@@ -22,7 +23,7 @@ export type Heights = { [K in keyof typeof Z_HAND]: (typeof Z_HAND)[K] extends n
 
 export interface BridgeShape { outline: Region; screws: Vec2[] }
 export interface DialStyle {
-  face: 'blue' | 'enamel' | 'silver' | 'black';
+  face: 'blue' | 'enamel' | 'silver' | 'black' | 'opaline';
   ink: string;
   markers: 'baton' | 'thin' | 'arabic' | 'lume';
   hands: 'dauphine' | 'slim' | 'leaf' | 'lume';
@@ -174,6 +175,7 @@ const l2824 = (c: Calibre): Layout => {
 /** How each calibre is laid out. The newer ones have a file of their own. */
 const LAYOUTS: Partial<Record<CalibreId, (c: Calibre) => Layout>> = {
   '6497-1': l6497, '6498-1': l6498, '7001': l7001, '2824-2': l2824,
+  '7750': l7750,
 };
 const cache = new Map<CalibreId, Layout>();
 export function layoutOf(c: Calibre): Layout {

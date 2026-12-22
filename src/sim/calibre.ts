@@ -21,7 +21,12 @@ export type PartId =
   // 2824-2
   | 'correctorLever' | 'greatWheel' | 'stopLever'
   | 'autoBridge' | 'autoDriver' | 'reduction' | 'auxReverser' | 'reverser' | 'autoFrame' | 'rotor'
-  | 'dateCorrector' | 'dateRing' | 'dateWheel' | 'minuteBridge' | 'dateJumper' | 'datePlate' | 'dialRing';
+  | 'dateCorrector' | 'dateRing' | 'dateWheel' | 'minuteBridge' | 'dateJumper' | 'datePlate' | 'dialRing'
+  // 7750
+  | 'rockingBar' | 'counterDriver' | 'camJumper' | 'chronoCam' | 'detent' | 'frictionSpring' | 'chronoLock' | 'chronoBridge' | 'leverSpring' | 'operatingLever'
+  | 'chronoWheel' | 'minuteCounter' | 'oscillator' | 'clutch' | 'hammer' | 'hammerSpring' | 'minuteJumper' | 'clutchSpring'
+  | 'drivingPinion' | 'dateGear' | 'dayWheel' | 'hourCounter' | 'hourHammer' | 'hourLock' | 'hourSpring' | 'calendarPlate' | 'dayJumper' | 'ringPlate' | 'dayDisc'
+  | 'minuteCounterHand' | 'hourCounterHand' | 'chronoHand' | 'pushers';
 
 export interface Part {
   id: PartId;
@@ -45,14 +50,15 @@ export const SHAFTS = [
   // 2893-2
   'gmt',
   // 7750
-  'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
+  'driver', 'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
 ] as const;
 export type Shaft = (typeof SHAFTS)[number];
 
 export type AxisName =
   | 'centre' | 'barrel' | 'third' | 'fourth' | 'escape' | 'pallet' | 'balance' | 'crownWheel' | 'click'
   | 'minute' | 'intermediate' | 'setting' | 'settingLever' | 'yoke'
-  | 'great' | 'dateGear' | 'dateWheel' | 'corrector' | 'autoDriver' | 'reduction' | 'reverser' | 'aux';
+  | 'great' | 'dateGear' | 'dateWheel' | 'corrector' | 'autoDriver' | 'reduction' | 'reverser' | 'aux'
+  | 'rocker' | 'dayWheel' | 'dayDisc' | 'oscillator' | 'counterDrive' | 'minuteCounter' | 'hourCounter' | 'clutch' | 'hammer' | 'lock' | 'lever' | 'detent';
 
 export type GearName =
   | 'barrel' | 'centrePinion' | 'centreWheel' | 'thirdPinion' | 'thirdWheel' | 'fourthPinion' | 'fourthWheel'
@@ -60,7 +66,8 @@ export type GearName =
   | 'setting' | 'intermediate' | 'greatPinion' | 'greatWheel' | 'drivingWheel'
   | 'dateGear' | 'datePinion' | 'dateWheel' | 'corrector'
   | 'driverPinion' | 'driverWheel' | 'reductionPinion' | 'reductionWheel' | 'reverserPinion'
-  | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp';
+  | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp'
+  | 'driver' | 'hourDriver' | 'dayWheel' | 'oscillatorLow' | 'counterDrive' | 'minuteCounter' | 'hourDrive';
 
 export interface Gear { z: number; axis: AxisName; shaft: Shaft }
 /** Functions beyond winding, setting and running. */

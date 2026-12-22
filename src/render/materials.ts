@@ -31,6 +31,8 @@ export function createMaterials() {
 
   const dark = (m: MeshPhysicalMaterial) => { m.envMapIntensity = 0.3; m.specularIntensity = 0.14; m.specularColor.set(0xb4c4ff); m.clearcoat *= 0.4; return m; };
 
+  const black = (m: MeshPhysicalMaterial) => { dark(m).envMapIntensity = 0.12; m.clearcoat = 0; return m; };
+
   return {
     rhodium, polished, stripes, perlage, steel, steelPolished, darkSteel, blued, gilt, giltPolished, grained,
     giltGrained: (r: number) => grained(GILT, r),
@@ -46,6 +48,8 @@ export function createMaterials() {
       },
       silver: { main: sunray(0xd9dbdc, 0.75, 0.42), sub: azure(0xc9cbcd, 0.75, 0.34) },
       black: { main: dark(sunray(0x08090b, 0.3, 0.42)), sub: dark(azure(0x08090b, 0.3, 0.36)) },
+      // Matt silver-white with black counters.
+      opaline: { main: new MeshPhysicalMaterial({ color: 0xdedcd5, metalness: 0.25, roughness: 0.55, envMapIntensity: 0.85 }), sub: black(azure(0x050607, 0, 0.42)) },
       // Fired enamel: white, glassy, no metal under the surface.
       enamel: {
         main: new MeshPhysicalMaterial({ color: 0xe9e6dc, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.62 }),
@@ -54,6 +58,8 @@ export function createMaterials() {
     },
     dateRing: new MeshPhysicalMaterial({ color: 0xe8e8e4, roughness: 0.55, envMapIntensity: 0.7 }),
     steelBrushed: metal(0xc9ccd0, 0.27, { normalMap: tile(brush, 3, 2), normalScale: new Vector2(0.6, 0.6) }),
+    red: new MeshPhysicalMaterial({ color: 0x8c0207, roughness: 0.6, envMapIntensity: 0.35, specularIntensity: 0.3 }),
+    white: new MeshPhysicalMaterial({ color: 0xe9e9e4, roughness: 0.45, clearcoat: 0.3 }),
     lume: new MeshPhysicalMaterial({ color: 0xe9ecdf, roughness: 0.7 }),
     caseBrushed: metal(0xc6c8cb, 0.3, { normalMap: tile(brush, 14, 5), normalScale: new Vector2(0.9, 0.9) }),
     linkBrushed: metal(0xc6c8cb, 0.28, { normalMap: tile(brush, 14, 5, Math.PI / 2), normalScale: new Vector2(0.9, 0.9) }),

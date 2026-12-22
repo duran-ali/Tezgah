@@ -2,7 +2,7 @@ import type { Part, PartId } from '../calibre';
 
 export const G = {
   body: 'Gövde', keyless: 'Kurma ve ayar', train: 'Çark dizisi', power: 'Güç',
-  escapement: 'Eşapman', auto: 'Otomatik kurma', date: 'Kadran altı ve tarih', finish: 'Kadran ve kasa',
+  escapement: 'Eşapman', auto: 'Otomatik kurma', date: 'Kadran altı ve tarih', chrono: 'Kronograf', calendar: 'Saat sayacı ve takvim', finish: 'Kadran ve kasa',
 };
 
 /** Parts as they are in the 6497-1, in its recommended order (ETA CT 6497-1, pages 8–19). Other calibres reuse and override them. */
