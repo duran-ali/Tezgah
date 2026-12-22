@@ -70,5 +70,5 @@ export function sample(now: Date): Stats {
     days.push({ day, users, week, month, fresh: Math.round(month * 0.72), visits: Math.round(users * (1.25 + 0.25 * noise(i, 2))), members: Math.round(users * 0.05 * noise(i, 3) * 2) });
   }
   const members = days.reduce((t, d) => t + d.members, 0);
-  return { today, days, members, comments: Math.round(members * 0.31), sample: true, builds: [['6497-1', 0.62, 0.41], ['6498-1', 0.27, 0.12], ['7001', 0.19, 0.08], ['2824-2', 0.11, 0.05]].map(([calibre, n, h]) => ({ calibre: String(calibre), n: Math.round(members * Number(n)), byHand: Math.round(members * Number(h)) })) };
+  return { today, days, members, comments: Math.round(members * 0.31), sample: true, builds: [['6497-1', 0.62, 0.41], ['6498-1', 0.27, 0.12], ['7001', 0.19, 0.08], ['2824-2', 0.11, 0.05], ['2893-2', 0.06, 0.03], ['7750', 0.04, 0.02]].map(([calibre, n, h]) => ({ calibre: String(calibre), n: Math.round(members * Number(n)), byHand: Math.round(members * Number(h)) })) };
 }

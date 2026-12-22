@@ -3,6 +3,8 @@
 [data-calibre='6498-1'] { --ground: #c32a1e; --on: #fff; }
 [data-calibre='7001'] { --ground: #1e5f63; --on: #fff; }
 [data-calibre='2824-2'] { --ground: #b4c7d3; --on: #14181a; }
+[data-calibre='2893-2'] { --ground: #d9c7a0; --on: #14181a; }
+[data-calibre='7750'] { --ground: #1f3f86; --on: #fff; }
 :root { --film: #4a0d18; }
 :root {
   --paper: #eceeed; --sheet: #fff; --ink: #14181a; --soft: #555e61; --line: #cdd2d1; --ruby: #b0122c; --shade: rgb(23 27 29 / 0.06);

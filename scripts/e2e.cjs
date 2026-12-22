@@ -3,7 +3,8 @@
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/', out = process.argv[4], cal = process.argv[5] || '6497-1', auto = cal === '2824-2';
+const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/', out = process.argv[4], cal = process.argv[5] || '6497-1', auto = ['2824-2', '2893-2', '7750'].includes(cal);
+const WINDS = cal === '2893-2' ? 'trainBridge' : 'ratchet', POINTS = { '6497-1': 100, '6498-1': 100, 7001: 150, '2824-2': 250, '2893-2': 300, 7750: 500 }[cal];
 const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -192,7 +193,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.locator('.who').click(); await p.getByRole('button', { name: 'Yönetici sayfası' }).click(); await p.locator('.admin .tiles').waitFor(); await p.goBack(); await p.locator('.admin').waitFor({ state: 'hidden' });
     assert.deepEqual(errors, []); console.log('E2E admin OK'); await b.close(); return;
   }
-  const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
+  const seed = { a: 0, b: order.indexOf(WINDS) + 1, c: order.indexOf('balanceBridge') + 1 }[part];
   if (seed) { await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, parts: order.slice(0, seed) })]); await p.reload(); }
   const enter = p.getByRole('button', { name: seed ? /^Devam et/ : 'Atölyeye gir' });
   await enter.waitFor({ timeout: 40000 });
@@ -240,9 +241,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   const second = p.locator('.card.next'), id2 = order[1], helped = () => p.evaluate((k) => localStorage.getItem(`${k}:yardim`), KEY);
   await second.focus(); await p.keyboard.press('Enter'); await idle(); await p.keyboard.press('Enter');
   await p.waitForFunction((n) => window.saat.debug.assembly.installed.has(n), id2); await idle(); assert.equal(await helped(), null);
-  await until('jumper'); await shot('ui-keyless'); assert.equal(await helped(), '1');
-  await until('mainspring'); await shot('ui-spring');
-  await until('ratchet');
+  for (const id of ['jumper', 'mainspring', WINDS].filter((x) => order.indexOf(x) <= order.indexOf(WINDS)).sort((x, y) => order.indexOf(x) - order.indexOf(y))) { await until(id); await shot(`ui-${id}`); assert.equal(await helped(), '1'); }
   await p.getByRole('heading', { name: 'Zemberek artık kurulabilir' }).waitFor();
   await holdWind(1500); const m = await mv(); assert.ok(m.wind > 0.4, 'wound ' + m.wind); await shot('ui-wound');
   await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForFunction(() => window.saat.debug.movement.wind === 0);
@@ -267,8 +266,15 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   await holdWind(2500); await p.getByRole('button', { name: 'Saat ayarı' }).click(); await p.getByRole('button', { name: 'Şimdiki saate getir' }).click();
   await p.waitForFunction(() => { const n = new Date(), w = (n.getHours() % 12) * 3600 + n.getMinutes() * 60, d = window.saat.debug.movement.displayTime; return Math.abs(((((d - w) % 43200) + 43200 + 21600) % 43200) - 21600) < 62; });
   if (auto) {
-    await p.getByRole('button', { name: 'Tarih kademesi' }).click(); await p.getByRole('button', { name: 'Bugüne getir' }).click();
-    await p.waitForFunction(() => window.saat.debug.movement.date === new Date().getDate(), null, { timeout: 30000 }); await shot('ui-date');
+    await p.getByRole('group', { name: 'Tepenin konumu' }).getByRole('button').nth(1).click(); await p.getByRole('button', { name: 'Bugüne getir' }).click();
+    await p.waitForFunction((day) => { const m = window.saat.debug.movement, n = new Date(); return m.date === n.getDate() && (!day || m.day === (n.getDay() + 6) % 7); }, cal === '7750', { timeout: 30000 }); await shot('ui-date');
+    if (cal === '2893-2') {
+      // The fourth hand moves in whole hours; the time and the date stay.
+      const was = await st(() => { const m = window.saat.debug.movement; return [m.displayTime, m.date, m.gmtTime]; }), box = await p.getByRole('button', { name: /^24 saat ibresi/ }).boundingBox();
+      await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(1200); await p.mouse.up(); await p.waitForTimeout(100);
+      const now = await st(() => { const m = window.saat.debug.movement; return [m.displayTime, m.date, m.gmtTime]; }), hours = (now[2] - was[2]) / 3600;
+      assert.deepEqual(now.slice(0, 2), was.slice(0, 2)); assert.ok(hours >= 1 && Math.abs(hours - Math.round(hours)) < 1e-6, `moved ${hours} h`);
+    }
   }
   await p.getByRole('button', { name: 'Tepe içeride' }).click();
   if (auto) {
@@ -276,7 +282,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
     await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(2500); await shot('ui-shake'); await p.mouse.up();
     assert.ok((await mv()).wind > w0, 'rotor winds'); await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
-  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText(auto ? '250 puan kazandın' : cal === '7001' ? '150 puan kazandın' : '100 puan kazandın').waitFor(); await shot('ui-final');
+  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText(`${POINTS} puan kazandın`).waitFor(); await shot('ui-final');
+  if (cal === '7750') {
+    const button = (name) => p.getByRole('button', { name, exact: true }), time = () => st(() => window.saat.debug.movement.chronoTime); assert.equal(await button('Sıfırla').isDisabled(), true);
+    await button('Kronografı başlat').click(); await p.waitForTimeout(1500); assert.equal(await button('Sıfırla').isDisabled(), true); assert.ok(await time() > 1); await shot('ui-chrono');
+    await button('Kronografı durdur').click(); const held = await time(); await p.waitForTimeout(600); assert.equal(await time(), held); assert.equal((await mv()).run, true);
+    await button('Sıfırla').click(); assert.equal(await time(), 0); assert.equal(await button('Sıfırla').isDisabled(), true); await p.getByText('Çekiç üç kalbe birden vurdu').waitFor();
+  }
 
   // Progress survives a reload.
   await p.reload(); await p.getByRole('button', { name: `Devam et (${order.length}/${order.length})` }).waitFor({ timeout: 40000 });

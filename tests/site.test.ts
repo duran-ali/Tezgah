@@ -11,10 +11,10 @@ describe('points', () => {
     expect(rules).toContain(`b[id] ? ${HAND_BONUS} : 0`); expect(rules).toContain(`matches('${USERNAME.source}')`);
     for (const [, list] of rules.matchAll(/\[('\d{4}[^\]]*)\]/g)) expect(list!.replace(/'/g, '').split(', ')).toEqual(CALIBRE_IDS);
   });
-  it('make a master of whoever builds all four by hand, and nobody sooner', () => {
+  it('make a master of whoever builds them all by hand, and nobody sooner', () => {
     const all = CALIBRE_IDS.reduce((s, id) => s + worth(id, true), 0);
     expect(all).toBe(RANKS.at(-1)!.from);
-    expect(rank(all).name).toBe('Başusta'); expect(rank(all - 1).name).toBe('Usta'); expect(nextRank(all)).toBeUndefined();
+    expect(rank(all).name).toBe('Başusta'); expect(rank(all - 1).name).toBe('Kıdemli usta'); expect(nextRank(all)).toBeUndefined();
     expect(rank(0).name).toBe('Çırak'); expect(rank(Math.min(...Object.values(POINTS))).name).toBe('Kalfa');
   });
   it('keep a hand bonus when lists are joined', () => {

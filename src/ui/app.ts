@@ -35,6 +35,9 @@ const store = {
 /** A movement counts as finished once it has run this long, complete and wound. */
 const PROOF = 3;
 const CROWN: Record<CrownPosition, string> = { wind: 'Tepe içeride', date: 'Tarih kademesi', set: 'Saat ayarı' };
+const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+/** Monday is 0, as on the day disc. */
+const weekday = (d: Date) => (d.getDay() + 6) % 7;
 /** Movements that can be taken apart in the air, and the one on the welcome screen. */
 const EXPANDS: readonly CalibreId[] = ['6497-1'], WELCOME: CalibreId = '6497-1';
 const BODY: Record<'case' | 'bracelet', Words> = {
@@ -76,7 +79,9 @@ export class App implements Host {
   private glass = false;
   private setTarget: number | null = null;
   private setDir = 0;
-  private dateTarget: number | null = null;
+  private dateTarget: Date | null = null;
+  /** What the crown turns while its middle position is held: it depends on the direction. */
+  private quick: 'date' | 'day' | 'gmt' = 'date';
   private drag: { id: PartId; card: HTMLElement; startX: number; startY: number; live: boolean; snapped: boolean; over: boolean; pointer: number } | null = null;
   private marker!: Mesh;
   private readonly cards = new Map<PartId, HTMLElement>();
@@ -91,13 +96,13 @@ export class App implements Host {
   private readonly meter = el('progress', { max: 1, value: 0, 'aria-label': 'Montaj ilerlemesi' });
   private readonly stateText = el('p.state', { role: 'status' });
   private readonly windBar = el('i');
-  private readonly dd = { wind: el('dd'), beat: el('dd'), amp: el('dd'), time: el('dd'), date: el('dd') };
-  private readonly dateLabel = el('dt', {}, 'Tarih');
+  private readonly dd = { wind: el('dd'), beat: el('dd'), amp: el('dd'), time: el('dd'), gmt: el('dd'), date: el('dd'), chrono: el('dd') };
+  private readonly dt = { gmt: el('dt', {}, '24 saat ibresi'), date: el('dt', {}, 'Tarih'), chrono: el('dt', {}, 'Kronograf') };
   private readonly title = el('span.model');
   private readonly meters = el('section.meters', { 'aria-label': 'Mekanizma durumu' });
-  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now' | 'expand' | 'slide', HTMLButtonElement>;
+  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'day' | 'gmt' | 'today' | 'start' | 'reset' | 'back' | 'fwd' | 'now' | 'expand' | 'slide', HTMLButtonElement>;
   private tools!: HTMLElement;
-  private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement; private rowDate!: HTMLElement; private rowCrown!: HTMLElement;
+  private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement; private rowDate!: HTMLElement; private rowCrown!: HTMLElement; private rowChrono!: HTMLElement;
   private crownButtons = new Map<CrownPosition, HTMLButtonElement>();
   private speedButtons: HTMLButtonElement[] = [];
 
@@ -181,8 +186,12 @@ export class App implements Host {
     this.assembly.load(store.get(keyOf(id)));
     this.demo.caps = ALL_CAPS(this.cal); this.demo.worn = !!this.cal.spec.automatic;
     this.title.textContent = this.cal.id; this.meter.max = parts.length;
-    for (const [c, b] of this.crownButtons) b.hidden = !this.cal.spec.crown.includes(c);
-    this.b.shake.hidden = !this.cal.spec.automatic; this.dateLabel.hidden = this.dd.date.hidden = !this.cal.spec.crown.includes('date');
+    const { crown, automatic, gmt, chronograph } = this.cal.spec, day = !!this.cal.spec.day;
+    for (const [c, b] of this.crownButtons) b.hidden = !crown.includes(c);
+    this.crownButtons.get('date')!.textContent = gmt ? 'Tarih ve 24 saat' : day ? 'Gün ve tarih' : CROWN.date;
+    this.b.shake.hidden = !automatic; this.b.day.hidden = !day; this.b.gmt.hidden = !gmt;
+    this.b.date.textContent = day || gmt ? 'Tarih (basılı tut)' : 'Tarihi ilerlet (basılı tut)';
+    this.dt.date.hidden = this.dd.date.hidden = !crown.includes('date'); this.dt.gmt.hidden = this.dd.gmt.hidden = !gmt; this.dt.chrono.hidden = this.dd.chrono.hidden = !chronograph;
     document.documentElement.dataset.calibre = id;
     store.set(LAST, id);
   }
@@ -199,12 +208,13 @@ export class App implements Host {
       wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
       release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
       shake: btn('Salla (basılı tut)', undefined, '.main'),
-      date: btn('Tarihi ilerlet (basılı tut)'), today: btn('Bugüne getir', () => { this.dateTarget = new Date().getDate(); }),
+      date: btn('Tarihi ilerlet (basılı tut)'), day: btn('Gün (basılı tut)'), gmt: btn('24 saat ibresi (basılı tut)'), today: btn('Bugüne getir', () => { this.dateTarget = new Date(); }),
+      start: btn('Kronografı başlat', () => this.push('start'), '.main'), reset: btn('Sıfırla', () => this.push('reset')),
       back: btn('Geri (basılı tut)'), fwd: btn('İleri (basılı tut)'), now: btn('Şimdiki saate getir', () => this.setNow()),
     };
     hold(this.b.wind, () => { this.sound.wake(); this.movement.winding = true; this.stateNote = ''; }, () => { this.movement.winding = false; this.refresh(); });
     hold(this.b.shake, () => { this.sound.wake(); this.movement.shaking = true; this.stateNote = ''; }, () => { this.movement.shaking = false; this.refresh(); });
-    hold(this.b.date, () => { this.dateTarget = null; this.setDir = 1; }, () => { this.setDir = 0; this.movement.settleDate(); });
+    for (const q of ['date', 'day', 'gmt'] as const) hold(this.b[q], () => { this.dateTarget = null; this.quick = q; this.setDir = 1; }, () => { this.setDir = 0; this.movement.settleDate(); });
     hold(this.b.back, () => { this.setTarget = null; this.setDir = -1; }, () => { this.setDir = 0; });
     hold(this.b.fwd, () => { this.setTarget = null; this.setDir = 1; }, () => { this.setDir = 0; });
     this.speedButtons = ([['Ağır çekim', 0.04], ['1×', 1], ['60×', 60], ['600×', 600]] as const).map(([l, v]) =>
@@ -213,13 +223,14 @@ export class App implements Host {
     this.rowRun = el('div.row', {}, this.b.wind, this.b.shake, this.b.run, this.b.release);
     for (const c of ['wind', 'date', 'set'] as const) this.crownButtons.set(c, btn(CROWN[c], () => this.pullCrown(c)));
     this.rowCrown = el('div.row', { role: 'group', 'aria-label': 'Tepenin konumu' }, ...this.crownButtons.values());
-    this.rowDate = el('div.row', {}, this.b.date, this.b.today);
+    this.rowDate = el('div.row', {}, this.b.date, this.b.day, this.b.gmt, this.b.today);
+    this.rowChrono = el('div.row', { role: 'group', 'aria-label': 'Kronograf' }, this.b.start, this.b.reset);
     this.rowSet = el('div.row', {}, this.b.back, this.b.fwd, this.b.now);
-    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.expand, this.b.slide, this.b.glass, this.b.sound)));
+    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowChrono, this.rowRun, el('div.row', {}, this.b.flip, this.b.expand, this.b.slide, this.b.glass, this.b.sound)));
 
     this.meters.append(this.stateText,
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
-      el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dateLabel, this.dd.date));
+      el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dt.gmt, this.dd.gmt, this.dt.date, this.dd.date, this.dt.chrono, this.dd.chrono));
     const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), this.title, btn('Ana sayfa', () => this.showMenu(), '.link'), this.count, this.meter);
     this.root.append(this.home.welcome, el('div.shell', {}, el('div.behind', {}, this.home.numeral, this.home.stills.poster), head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters), this.home.poster), this.home.page);
   }
@@ -264,7 +275,8 @@ export class App implements Host {
     // The poster watch runs and shows the visitor's own time and date.
     const n = new Date(), d = this.demo;
     d.reset(); d.caps = ALL_CAPS(this.cal); d.wind = this.cal.windTurns * 0.9;
-    d.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); d.dateSet = n.getDate() - 1; d.start();
+    d.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); d.dateSet = n.getDate() - 1; d.daySet = weekday(n);
+    d.gmtSet = Math.round(n.getTimezoneOffset() / 60); d.start(); d.pushStart(); // the fourth hand shows Greenwich, the chronograph counts the visit
     this.watch.turnTo('dial'); this.home.reset(); this.home.refresh();
     this.setScene('poster'); this.stage.poster = true; this.stage.controls.enabled = false;
     this.watch.wear('poster'); this.worn = false;
@@ -538,7 +550,8 @@ export class App implements Host {
     const slow = v < 1, wasSlow = this.movement.speed < 1;
     this.movement.speed = v;
     // Slow motion is for watching the pallet fork, so go and look at it.
-    if (this.watch.side === 'back' && slow) this.stage.look(new Vector3(-9, 44, 25), new Vector3(-8, 0, 7));
+    const [x, y] = this.cal.spec.axes.pallet!;
+    if (this.watch.side === 'back' && slow) this.stage.look(new Vector3(y - 1, 44, x + 18), new Vector3(y, 0, x));
     else if (wasSlow && !slow) this.stage.look(new Vector3(0, 112, 70));
     this.refresh();
   }
@@ -546,8 +559,18 @@ export class App implements Host {
     const m = this.movement;
     if (to === m.crown) return;
     m.settleDate(); m.setCrown(to); this.setTarget = this.dateTarget = null; this.setDir = 0; this.sound.wake(); this.sound.click();
-    this.stateNote = to === 'wind' ? '' : to === 'date' ? 'Tepe bir kademe dışarıda. Ayar çarkı tarih düzelticisine yanaştı.'
+    this.stateNote = to === 'wind' ? '' : to === 'date' ? `Tepe bir kademe dışarıda. ${this.cal.spec.gmt ? 'Bir yöne çevirince tarih, öbür yöne çevirince 24 saat ibresi ilerler.' : this.cal.spec.day ? 'Bir yöne çevirince tarih, öbür yöne çevirince gün ilerler.' : 'Ayar çarkı tarih düzelticisine yanaştı.'}`
       : this.cal.spec.hacking ? 'Tepe sonuna kadar dışarıda. Durdurma kolu saniye çarkını tuttu, saat bekliyor.' : 'Tepe dışarıda. Kayar pinyon ayar çarkına geçti, artık ibreleri çeviriyor.';
+    this.refresh();
+  }
+  /** The two pushers in the case wall. */
+  private push(which: 'start' | 'reset') {
+    const m = this.movement; this.sound.wake();
+    if (!(which === 'start' ? m.pushStart() : m.pushReset())) return;
+    this.sound.click();
+    this.stateNote = which === 'reset' ? 'Çekiç üç kalbe birden vurdu, kronograf ibreleri en kısa yoldan sıfıra döndü.'
+      : m.chrono === 'stop' ? 'Salınan pinyon ayrıldı, fren kronograf çarkını tuttu. Saat çalışmaya devam ediyor.'
+      : m.running ? 'Salınan pinyon kronograf çarkına yaslandı. Çalışırken sıfırlama kilitlidir.' : 'Kronograf bağlandı ama saat durduğu için ilerlemiyor.';
     this.refresh();
   }
   private setNow() {
@@ -559,8 +582,13 @@ export class App implements Host {
   private stepSetting(dt: number) {
     const m = this.movement;
     if (m.crown === 'date') {
-      if (this.setDir) m.turnDate(dt * 2.4);
-      else if (this.dateTarget != null) { if (m.date === this.dateTarget) { m.settleDate(); this.dateTarget = null; } else m.turnDate(dt * 4); }
+      if (this.setDir) { if (this.quick === 'day') m.turnDay(dt * 2.4); else if (this.quick === 'gmt') m.turnGmt(dt * 4); else m.turnDate(dt * 2.4); }
+      else if (this.dateTarget) {
+        // First the date, then the crown turns the other way for the day.
+        if (m.date !== this.dateTarget.getDate()) m.turnDate(dt * 4);
+        else if (m.caps.day && m.day !== weekday(this.dateTarget)) m.turnDay(dt * 4);
+        else { m.settleDate(); this.dateTarget = null; }
+      }
       return;
     }
     if (!m.stemOut) return;
@@ -600,11 +628,12 @@ export class App implements Host {
     b.shake.hidden = !m.caps.automatic;
     this.rowCrown.hidden = !m.caps.canSet && !m.caps.date;
     for (const [c, x] of this.crownButtons) { x.setAttribute('aria-pressed', String(m.crown === c)); x.disabled = (c === 'set' && !m.caps.canSet) || (c === 'date' && !m.caps.date); }
-    this.rowDate.hidden = m.crown !== 'date';
+    this.rowDate.hidden = m.crown !== 'date'; b.day.disabled = !m.caps.day; b.gmt.disabled = !m.caps.gmt;
+    this.rowChrono.hidden = !m.caps.chronograph; b.start.textContent = m.chrono === 'run' ? 'Kronografı durdur' : 'Kronografı başlat'; b.reset.disabled = m.chrono !== 'stop';
     this.rowSet.hidden = !m.stemOut;
     this.rowSpeed.hidden = m.caps.mode !== 'ticking';
     this.speedButtons.forEach((s, i) => s.setAttribute('aria-pressed', String(m.speed === [0.04, 1, 60, 600][i])));
-    if (this.watch.expanded) for (const r of [this.rowRun, this.rowCrown, this.rowDate, this.rowSet, this.rowSpeed]) r.hidden = true;
+    if (this.watch.expanded) for (const r of [this.rowRun, this.rowCrown, this.rowDate, this.rowSet, this.rowSpeed, this.rowChrono]) r.hidden = true;
     b.glass.hidden = this.watch.expanded; b.slide.hidden = !this.watch.expanded;
     this.meters.hidden = !m.caps.canWind;
     if (!this.inMenu) this.stage.covered = this.tools.offsetHeight;
@@ -645,8 +674,10 @@ export class App implements Host {
     set(dd.amp, `${Math.round((m.amplitude * 180) / Math.PI)}°`);
     const s = mod(m.displayTime, 43200), two = (v: number) => String(Math.floor(v)).padStart(2, '0');
     set(dd.time, m.caps.motionWorks ? `${two(Math.floor(s / 3600) || 12)}:${two((s % 3600) / 60)}` : 'Henüz yok');
-    set(dd.date, m.caps.date ? `Ayın ${m.date}. günü` : 'Henüz yok');
-    set(this.stateText, m.shaking ? 'Rotor savruluyor. Hangi yöne dönerse dönsün zembereği aynı yönde kuruyor.'
+    set(dd.date, m.caps.date ? `${m.caps.day ? `${DAYS[m.day]}, ayın` : 'Ayın'} ${m.date}. günü` : 'Henüz yok');
+    const g = mod(m.gmtTime, 86400); set(dd.gmt, m.caps.gmt ? `${two(g / 3600)}:${two((g % 3600) / 60)}` : 'Henüz yok');
+    const c = m.chronoTime; set(dd.chrono, m.caps.chronograph ? `${two(c / 3600)}:${two((c % 3600) / 60)}:${two(c % 60)}` : 'Henüz yok');
+    set(this.stateText, m.shaking ? (this.cal.spec.windsOneWay ? 'Rotor savruluyor. Bu mekanizmada yalnızca bir yöne dönerken kuruyor, öbür yönde boşa dönüyor.' : 'Rotor savruluyor. Hangi yöne dönerse dönsün zembereği aynı yönde kuruyor.')
       : m.winding && m.full ? 'Zemberek tam kurulu. Dış ucu kovan duvarında kayıyor, zorlanmıyor.'
       : m.winding ? 'Tepe döndükçe tırnak dişlerin üzerinden atlıyor, zemberek mile sarılıyor.'
       : m.freewheeling ? 'Eşapman yok. Çarklar boşa dönüyor ve zemberek hızla boşalıyor.'

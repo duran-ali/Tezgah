@@ -13,12 +13,14 @@ service cloud.firestore {
       return name.replace('[Çç]', 'c').replace('[Ğğ]', 'g').replace('[Iıİ]', 'i').replace('[Öö]', 'o').replace('[Şş]', 's').replace('[Üü]', 'u').lower();
     }
     function worth(b, id, points) { return id in b ? points + (b[id] ? 50 : 0) : 0; }
-    function total(b) { return worth(b, '6497-1', 100) + worth(b, '6498-1', 100) + worth(b, '7001', 150) + worth(b, '2824-2', 250); }
+    function total(b) { return worth(b, '6497-1', 100) + worth(b, '6498-1', 100) + worth(b, '7001', 150) + worth(b, '2824-2', 250)
+        + worth(b, '2893-2', 300) + worth(b, '7750', 500); }
     // A finished movement stays finished and a hand bonus stays earned.
     function kept(was, next, id) { return id in next ? next[id] is bool && (!(id in was) || !was[id] || next[id]) : !(id in was); }
     function buildsOk(was, next) {
-      return next.keys().hasOnly(['6497-1', '6498-1', '7001', '2824-2'])
-        && kept(was, next, '6497-1') && kept(was, next, '6498-1') && kept(was, next, '7001') && kept(was, next, '2824-2');
+      return next.keys().hasOnly(['6497-1', '6498-1', '7001', '2824-2', '2893-2', '7750'])
+        && kept(was, next, '6497-1') && kept(was, next, '6498-1') && kept(was, next, '7001') && kept(was, next, '2824-2')
+        && kept(was, next, '2893-2') && kept(was, next, '7750');
     }
     function finished(was, next) {
       return next.diff(was).affectedKeys().hasOnly(['builds', 'points', 'count', 'at']) && buildsOk(was.builds, next.builds)
@@ -70,7 +72,7 @@ service cloud.firestore {
       function commentOk(c, id) {
         let me = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data;
         return c.keys().hasOnly(['user', 'name', 'calibre', 'body', 'at']) && c.user == request.auth.uid && c.name == me.name && c.at == request.time
-          && (c.calibre == null || c.calibre in ['6497-1', '6498-1', '7001', '2824-2'])
+          && (c.calibre == null || c.calibre in ['6497-1', '6498-1', '7001', '2824-2', '2893-2', '7750'])
           && c.body is string && c.body == c.body.trim() && c.body.size() >= 2 && c.body.size() <= 500
           && me.last.id == id && me.last.at == request.time
           && !exists(/databases/$(database)/documents/blocked/$(request.auth.uid));

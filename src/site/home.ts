@@ -1,8 +1,10 @@
 import escapement from '../assets/escapement.webp';
 import p2824 from '../assets/2824-2.webp';
+import p2893 from '../assets/2893-2.webp';
 import p6497 from '../assets/6497-1.webp';
 import p6498 from '../assets/6498-1.webp';
 import p7001 from '../assets/7001.webp';
+import p7750 from '../assets/7750.webp';
 import type { CalibreId } from '../sim/calibre';
 import { CALIBRE_IDS, spec } from '../sim/calibres';
 import { el } from '../ui/dom';
@@ -11,7 +13,7 @@ import { explain, PAGE, type Comment } from './backend';
 import { HAND_BONUS, nextRank, POINTS, rank, RANKS, total, worth } from './points';
 import type { Session } from './session';
 
-const PHOTO: Partial<Record<CalibreId, string>> = { '6497-1': p6497, '6498-1': p6498, '7001': p7001, '2824-2': p2824 };
+const PHOTO: Record<CalibreId, string> = { '6497-1': p6497, '6498-1': p6498, '7001': p7001, '2824-2': p2824, '2893-2': p2893, '7750': p7750 };
 const number = (n: number) => n.toLocaleString('tr-TR');
 const day = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -64,7 +66,7 @@ export class Home {
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
       s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
-      el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Dört mekanizma seni bekliyor'), this.catalogue),
+      el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Altı mekanizma seni bekliyor'), this.catalogue),
       el('section.film', {}, el('img', { src: escapement, alt: 'Palet çatalı ve kaçış çarkı, yakından', loading: 'lazy', width: 1600, height: 900 }),
         el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parçayı takmazsan arkasındakiler durur, eşapmanı takmazsan zemberek birkaç saniyede boşalır.'))),
       el('section', { id: 'ustalar' }, el('h2', {}, 'Kurdukça ustalaş'), el('div.two', {}, this.standing, this.masters)),
@@ -100,7 +102,7 @@ export class Home {
       const o = spec(c), got = done[c], part = host.progress(c);
       const state = got ? `Tamamlandı, ${worth(c, true) === worth(c, got) ? 'bütün parçalar elinden' : 'yardımla'}` : part ? `${part} / ${o.parts.length} parça yerinde` : `${POINTS[c]} puan`;
       return el('li', { 'data-calibre': c }, el('button', { type: 'button', 'aria-label': `${c} mekanizmasını seç`, onclick: () => void this.choose(c, false) },
-        el('img', { src: PHOTO[c]!, alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
+        el('img', { src: PHOTO[c], alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
     }));
     this.drawStanding(); this.drawWrite();
     const as = s.me ? `${s.me.id}:${total(s.me.builds)}` : null; // what the server knows, not what still waits here
@@ -127,7 +129,7 @@ export class Home {
     this.standing.replaceChildren(
       el('p.score', {}, el('b', {}, number(p)), ' puan'),
       el('p', {}, up ? `${mine.name} seviyesindesin. ${up.name} olmak için ${up.from - p} puan daha topla.` : 'Başustasın. Kurulacak mekanizma kalmadı.'),
-      el('ol.ranks', {}, ...RANKS.map((r) => el('li', { 'aria-current': String(r === mine) }, el('b', {}, r.name), el('span', {}, r.text), el('i', {}, String(r.from))))),
+      el('ol.ranks', {}, ...RANKS.map((r) => el('li', { 'aria-current': String(r === mine) }, el('b', {}, r.name), el('span', {}, r.text), el('i', {}, number(r.from))))),
       el('p.small', {}, `Bir mekanizma, bütün parçaları yerindeyken kurulup çalıştığında sayılır. Her parçasını kendin yerleştirdiysen ${HAND_BONUS} puan daha alırsın.`),
       this.s.me || !p ? '' : el('button.quiet', { type: 'button', onclick: () => this.account.open('up') }, 'Puanımı hesaba yaz'));
   }

@@ -13,7 +13,8 @@ export const RANKS = [
   { from: 0, name: 'Çırak', text: 'Herkes buradan başlar.' },
   { from: 100, name: 'Kalfa', text: 'İlk mekanizman çalışıyor.' },
   { from: 400, name: 'Usta', text: 'Birkaç mekanizmayı tanıyorsun.' },
-  { from: 800, name: 'Başusta', text: 'Dördünü de kendi elinle kurdun.' },
+  { from: 900, name: 'Kıdemli usta', text: 'Zor mekanizmalar da elinden geçti.' },
+  { from: 1700, name: 'Başusta', text: 'Altısını da kendi elinle kurdun.' },
 ] as const;
 export const rank = (points: number) => [...RANKS].reverse().find((r) => points >= r.from)!;
 export const nextRank = (points: number) => RANKS.find((r) => r.from > points);

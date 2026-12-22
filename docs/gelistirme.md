@@ -32,6 +32,7 @@ node scripts/e2e.cjs admin                                    # yönetici sayfas
 - `src/sim/calibres`: her mekanizmanın verisi (eksenler, dişler, parça sırası, metinler). Yeni bir mekanizma buradan başlar.
 - `src/geo`: dişli, köprü ve tornalanmış parça geometrisi.
 - `src/render/layout.ts`: köprü biçimleri, yükseklikler ve kadran, mekanizma başına.
+- `src/render/parts/gmt.ts` ve `thin.ts` 2893-2'nin, `chrono.ts`, `calendar.ts`, `counters.ts` ve `handset.ts` 7750'nin kendine özgü parçalarıdır. Yeni bir mekanizmanın puanı `src/site/points.ts` ile `firebase/firestore.rules` dosyalarına birlikte yazılır, bir test ikisini karşılaştırır.
 - `src/render/explode.ts`: genişletilmiş görünüm. Parçaların sırası montaj sırasından, aralıkları modellerin ölçülerinden hesaplanır. `src/render/showcase.ts` ana sayfadaki saati ve kamerasını, `src/ui/bubble.ts` parçaya bağlı baloncuğu yönetir. Baloncuktaki yazı parçanın `brief` alanıdır, yoksa `why`.
 - `src/render/parts/bracelet.ts`: bütün saatlerin çelik bileziği. Saat tezgâhta tamamlanınca takılır ve yattığı yüzeye göre kıvrılır.
 - `src/render`: malzemeler, ışık, parçaların 3D modelleri, yerleştirme animasyonları.

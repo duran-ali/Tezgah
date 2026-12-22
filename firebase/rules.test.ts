@@ -40,6 +40,7 @@ describe('points', () => {
     await yes(done('a', { 7001: false }, 150)); await yes(done('a', { 7001: true }, 200)); await yes(done('a', { 7001: true, '6497-1': false }, 300));
     await no(done('a', { 7001: false, '6497-1': false }, 250)); await no(done('a', { 7001: true }, 200)); await no(done('a', { 7001: true, '6497-1': true }, 350, 2, { at: ago(9e6) }));
     await yes(done('a', { '6497-1': true, '6498-1': true, 7001: true, '2824-2': true }, 800)); await no(updateDoc(doc(as('a'), 'users', 'a'), { points: 900 }));
+    await yes(done('a', { '6497-1': true, '6498-1': true, 7001: true, '2824-2': true, '2893-2': true, 7750: true }, 1700));
   });
 });
 
@@ -52,7 +53,7 @@ describe('comments', () => {
   it('need an account, the right name and a decent length', async () => {
     await no(setDoc(doc(guest(), 'comments', 'x'), { user: 'a', name: 'Ada', calibre: null, body: 'selam', at: now() })); await no(setDoc(doc(as('a'), 'comments', 'x'), { user: 'a', name: 'Ada', calibre: null, body: 'selam', at: now() }));
     for (const bad of [{ body: 'a' }, { body: ' a ' }, { body: 'x'.repeat(501) }, { body: 5 }, { name: 'Usta' }, { user: 'b' }, { calibre: '9999' }, { at: ago(60) }, { extra: 1 }]) await no(say('a', bad));
-    await yes(say('a', { calibre: '7001', body: 'x'.repeat(500) }));
+    await yes(say('a', { calibre: '7750', body: 'x'.repeat(500) }));
   });
   it('cannot come in a flood', async () => {
     await yes(say('a')); await no(say('a', {}, { n: 2 })); await no(say('a'));
