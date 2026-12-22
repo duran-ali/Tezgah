@@ -16,5 +16,5 @@ for (const dir of [...found].sort()) {
   const key = text === 'APACHE' || /Apache License\s+Version 2\.0/.test(text) ? 'APACHE' : `${p.name}\n${text}`;
   const e = seen.get(key) ?? { names: [], text: key === 'APACHE' ? APACHE.trimEnd() : text }; e.names.push(`${p.name} ${p.version} (${p.license})`); seen.set(key, e);
 }
-fs.writeFileSync('public/licenses.txt', `Saat Atölyesi, şu açık kaynak paketleri kullanır. Her paketin lisansı aşağıdadır.\n\n${[...seen.values()].map((e) => `${rule}\n${e.names.join('\n')}\n${rule}\n\n${e.text}\n`).join('\n')}`);
+fs.writeFileSync('public/licenses.txt', `Tezgâh, şu açık kaynak paketleri kullanır. Her paketin lisansı aşağıdadır.\n\n${[...seen.values()].map((e) => `${rule}\n${e.names.join('\n')}\n${rule}\n\n${e.text}\n`).join('\n')}`);
 console.log([...seen.values()].flatMap((e) => e.names).join('\n'));

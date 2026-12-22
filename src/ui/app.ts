@@ -273,7 +273,7 @@ export class App implements Host {
     this.meters.append(this.stateText,
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
       el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dt.gmt, this.dd.gmt, this.dt.date, this.dd.date, this.dt.chrono, this.dd.chrono));
-    const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), this.title, btn('Ana sayfa', () => this.showMenu(), '.link'), this.count, this.meter);
+    const head = el('header.bar', {}, el('strong', {}, 'Tezgâh'), this.title, btn('Ana sayfa', () => this.showMenu(), '.link'), this.count, this.meter);
     this.root.append(this.home.welcome, el('div.shell', {}, el('div.behind', {}, this.home.numeral, this.home.stills.poster), head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters), this.home.poster), this.home.page);
   }
 

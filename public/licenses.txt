@@ -1,4 +1,4 @@
-Saat Atölyesi, şu açık kaynak paketleri kullanır. Her paketin lisansı aşağıdadır.
+Tezgâh, şu açık kaynak paketleri kullanır. Her paketin lisansı aşağıdadır.
 
 ========================================================================
 @firebase/app 0.16.8 (Apache-2.0)

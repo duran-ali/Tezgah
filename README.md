@@ -1,4 +1,4 @@
-# Saat Atölyesi
+# Tezgâh
 
 Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça parça kurduğun, sonra kurup çalıştırdığın 3D simülasyon.
 

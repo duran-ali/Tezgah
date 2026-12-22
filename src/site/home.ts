@@ -73,10 +73,10 @@ export class Home {
   constructor(private readonly host: Host, private readonly s: Session, private readonly account: Account) {
     const at = (id: string, label: string) => el('a', { href: `#${id}` }, label);
     const zoom = (label: string, sign: string, f: number) => el('button.quiet', { type: 'button', 'aria-label': label, onclick: () => host.zoomHero(f) }, sign);
-    const head = el('header.top', {}, el('strong', {}, 'Saat Atölyesi'),
+    const head = el('header.top', {}, el('strong', {}, 'Tezgâh'),
       el('nav', { 'aria-label': 'Sayfa' }, at('mekanizmalar', 'Mekanizmalar'), at('ustalar', 'Puanlar'), at('yorumlar', 'Yorumlar')), this.who);
     this.welcome.append(this.stills.welcome, el('div.shade'), el('div.front', {}, head,
-      el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
+      el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Tezgâh. '), 'Saatin içini gör, sonra kendin kur'),
         this.told,
         el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.expand,
           el('div.zoom', { role: 'group', 'aria-label': 'Görünüm' }, this.slide, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
