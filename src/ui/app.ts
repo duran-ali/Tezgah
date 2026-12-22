@@ -13,6 +13,7 @@ import { CALIBRE_IDS, calibre, spec } from '../sim/calibres';
 import { TAU } from '../sim/constants';
 import { ALL_CAPS, Movement } from '../sim/movement';
 import { Account } from '../site/account';
+import { Admin } from '../site/admin';
 import { connect } from '../site/backend';
 import { Home, type Host } from '../site/home';
 import { HAND_BONUS, POINTS, rank } from '../site/points';
@@ -37,6 +38,7 @@ const number = (n: number) => n.toLocaleString('tr-TR');
 export class App implements Host {
   private session!: Session;
   private account!: Account;
+  private admin!: Admin;
   private home!: Home;
   private film!: Film;
   /** What the canvas shows on the front page: the welcome film, the poster below it, or nothing further down. */
@@ -97,6 +99,7 @@ export class App implements Host {
     this.root.append(load);
     this.session = new Session(await connect());
     this.account = new Account(this.root, this.session);
+    this.admin = new Admin(this.root, this.session, this.account);
     this.home = new Home(this, this.session, this.account);
     this.layout();
     const pause = () => new Promise((r) => setTimeout(r));
@@ -121,11 +124,11 @@ export class App implements Host {
     this.showMenu(); this.watch.snap(); this.stage.settle();
     load.remove();
     this.session.onChange(() => { if (!this.inMenu) this.refresh(); });
-    this.home.load();
+    this.home.load(); this.admin.start();
     addEventListener('resize', () => { this.stale = true; if (this.inMenu && !this.switching) this.fitPoster(); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
     this.stage.renderer.domElement.addEventListener('webglcontextlost', () => this.recover());
-    if (this.moves) glide(() => this.inMenu && !this.switching, () => this.home.welcome.offsetHeight);
+    if (this.moves) glide(() => this.inMenu && !this.switching && !this.admin.open, () => this.home.welcome.offsetHeight);
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
   }
 
@@ -553,7 +556,7 @@ export class App implements Host {
     }
     // The film runs while the welcome fills the screen. Scrolling on stops it, scrolling back lets it go on.
     const rolling = this.moves && scrollY < 4;
-    if (this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
+    if (this.admin.open || this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
     if (this.inMenu && this.scene === 'film') {
       this.stale = false;
       this.film.step(rolling ? dt : 0, this.stage, !upright()); this.home.caption(this.moves ? this.film.detail : null);

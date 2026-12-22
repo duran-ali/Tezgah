@@ -41,7 +41,7 @@ export class Home {
   private readonly more = el('button.quiet', { type: 'button', hidden: true, onclick: () => void this.loadComments(false) }, 'Eski yorumları göster');
   private readonly write = el('div.write');
   private side: 'back' | 'dial' = 'dial';
-  private oldest: number | undefined;
+  private oldest: Comment | undefined;
   private signedAs: string | null | undefined;
 
   constructor(private readonly host: Host, private readonly s: Session, private readonly account: Account) {
@@ -67,7 +67,10 @@ export class Home {
   load() {
     this.refresh(); this.s.onChange(() => this.refresh()); // from here on there is a watch to describe
     if (this.s.backend.mode === 'off') return;
-    void this.s.visit(); void this.loadMasters(); void this.loadComments(true);
+    void this.s.visit();
+    // The free server allows a number of reads a day, so the lists wait until somebody comes near them.
+    const near = new IntersectionObserver((seen) => { if (!seen.some((e) => e.isIntersecting)) return; near.disconnect(); this.near = true; void this.loadMasters(); void this.loadComments(true); }, { rootMargin: '80% 0px' });
+    for (const id of ['ustalar', 'yorumlar']) near.observe(this.page.querySelector(`#${id}`)!);
   }
 
   refresh() {
@@ -92,7 +95,7 @@ export class Home {
     }));
     this.drawStanding(); this.drawWrite();
     const as = s.me ? `${s.me.id}:${total(s.me.builds)}` : null; // what the server knows, not what still waits here
-    if (this.signedAs !== undefined && this.signedAs !== as) { void this.loadMasters(); void this.loadComments(true); }
+    if (this.near && this.signedAs !== undefined && this.signedAs !== as) { void this.loadMasters(); void this.loadComments(true); }
     this.signedAs = as;
   }
   get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
@@ -120,6 +123,7 @@ export class Home {
       el('p.small', {}, `Bir mekanizma, bütün parçaları yerindeyken kurulup çalıştığında sayılır. Her parçasını kendin yerleştirdiysen ${HAND_BONUS} puan daha alırsın.`),
       this.s.me || !p ? '' : el('button.quiet', { type: 'button', onclick: () => this.account.open('up') }, 'Puanımı hesaba yaz'));
   }
+  private near = false;
   private ranked = 0;
   private async loadMasters() {
     if (this.s.backend.mode === 'off') return;
@@ -161,7 +165,7 @@ export class Home {
       if (mine !== this.asked) return; // a newer request is on its way
       if (fresh) this.list.replaceChildren();
       this.list.append(...c.map((x) => this.comment(x)));
-      this.oldest = c.at(-1)?.id ?? this.oldest; this.more.hidden = c.length < PAGE;
+      this.oldest = c.at(-1) ?? this.oldest; this.more.hidden = c.length < PAGE;
       if (!this.list.childElementCount) this.list.append(el('li.none', {}, 'Henüz yorum yok. İlk yorumu sen yaz.'));
     } catch (e) { if (mine === this.asked && fresh) this.list.replaceChildren(el('li.none', {}, explain(e).message)); }
   }

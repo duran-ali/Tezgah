@@ -1,20 +1,22 @@
 import type { CalibreId } from '../sim/calibre';
 import type { Backend, Me } from './backend';
 import { merge, total, type Builds } from './points';
+import { visitFlags } from './stats';
 
-const DONE = 'saat-atolyesi:bitenler', COUNTED = 'saat-atolyesi:sayildi';
+const DONE = 'saat-atolyesi:bitenler', SEEN = 'saat-atolyesi:son-ziyaret';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
 /** Who is here and what they have finished. Without an account, finished movements wait in this browser and move to the account on sign-in. */
 export class Session {
   me: Me | null = null;
-  recovery = false;
+  /** False until the server has said for the first time who is here. */
+  known = false;
   private readonly listeners = new Set<() => void>();
   private syncing = false;
 
   constructor(readonly backend: Backend) {
-    backend.watch((me, recovery) => { this.me = me; this.recovery ||= recovery; this.tell(); void this.sync(); });
+    backend.watch((me) => { this.me = me; this.known = true; this.tell(); void this.sync(); });
   }
   onChange(f: () => void) { this.listeners.add(f); }
   private tell() { for (const f of this.listeners) f(); }
@@ -49,10 +51,9 @@ export class Session {
     } catch { /* offline */ } finally { this.syncing = false; }
   }
 
-  /** Counts this browser once a day. Nothing of it is shown on the page. */
+  /** Counts this visit. Nothing of it is shown on the page. */
   async visit() {
-    const today = new Date().toDateString();
-    if (get(COUNTED) === today) return;
-    try { await this.backend.visit(); set(COUNTED, today); } catch { /* not worth telling anyone */ }
+    const last = get(SEEN), now = new Date(), first = visitFlags(last ? new Date(last) : null, now);
+    try { if (first) await this.backend.visit(first); set(SEEN, now.toISOString()); } catch { /* the next page view tries again */ }
   }
 }

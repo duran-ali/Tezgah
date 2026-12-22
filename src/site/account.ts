@@ -3,7 +3,7 @@ import { explain, Problem, USERNAME } from './backend';
 import { nextRank, rank } from './points';
 import type { Session } from './session';
 
-type View = 'in' | 'up' | 'reset' | 'newpass' | 'me' | 'delete' | 'sent';
+type View = 'in' | 'up' | 'reset' | 'me' | 'delete' | 'sent' | 'closed';
 
 /** Sign-in, sign-up and the account itself, in one dialog. */
 export class Account {
@@ -16,8 +16,7 @@ export class Account {
     // A click on the dimmed page lands on the dialog element itself.
     this.box.addEventListener('pointerdown', (e) => { if (e.target === this.box) this.box.close(); });
     s.onChange(() => {
-      if (s.recovery && s.me) { s.recovery = false; this.open('newpass'); }
-      else if (this.box.open && s.me && (this.view === 'in' || this.view === 'up')) this.box.close();
+      if (this.box.open && s.me && (this.view === 'in' || this.view === 'up')) this.box.close();
       else if (this.box.open && this.view === 'me') this.draw();
     });
   }
@@ -27,9 +26,9 @@ export class Account {
 
   private draw() {
     const close = el('button.close', { type: 'button', 'aria-label': 'Kapat', onclick: () => this.box.close() }, '×');
-    this.box.replaceChildren(el('div', {}, close, ...(this.s.backend.mode === 'off' ? this.closed() : this[this.view]())));
+    this.box.replaceChildren(el('div', {}, close, ...(this.s.backend.mode === 'off' ? this.soon() : this[this.view]())));
   }
-  private closed() { return [el('h2', {}, 'Üyelik yakında'), el('p', {}, 'Hesaplar henüz açılmadı. Bitirdiğin mekanizmalar bu tarayıcıda saklanıyor ve üyelik açılınca hesabına geçecek.')]; }
+  private soon() { return [el('h2', {}, 'Üyelik yakında'), el('p', {}, 'Hesaplar henüz açılmadı. Bitirdiğin mekanizmalar bu tarayıcıda saklanıyor ve üyelik açılınca hesabına geçecek.')]; }
 
   private field(label: string, name: string, more: Record<string, unknown>, hint?: string) {
     return el('label', {}, el('span', {}, label), el('input', { name, required: true, ...more }), hint ? el('small', {}, hint) : null);
@@ -61,27 +60,31 @@ export class Account {
       ], async (f) => {
         const name = f.username!.trim();
         if (!USERNAME.test(name)) throw new Problem('Kullanıcı adı 3 ile 20 karakter arasında olmalı ve yalnızca harf, rakam ve alt çizgi içermeli.');
-        if (await this.s.backend.signUp(name, f.email!.trim(), f.password!) === 'confirm') { this.note = f.email!.trim(); this.view = 'sent'; this.draw(); }
+        await this.s.backend.signUp(name, f.email!.trim(), f.password!);
       }),
       el('p.small', {}, 'E-postan yalnızca giriş için kullanılır, kimseye gösterilmez. Hesabını istediğin an silebilirsin.'),
       el('p.links', {}, this.link('Hesabım var, giriş yap', 'in'))].filter((x) => x !== null);
   }
-  private sent() { return [el('h2', {}, 'E-postana bak'), el('p', {}, `${this.note} adresine bir bağlantı gönderdik. Bağlantıya tıklayınca devam edebilirsin.`)]; }
+  private sent() { return [el('h2', {}, 'E-postana bak'), el('p', {}, `${this.note} adresiyle bir hesap varsa oraya bir bağlantı gönderdik. Yeni şifreni orada belirle, sonra buradan giriş yap. Posta gelmezse gereksiz klasörüne de bak.`), el('p.links', {}, this.link('Girişe dön', 'in'))]; }
   private reset() {
     return [el('h2', {}, 'Şifreni yenile'), el('p', {}, 'E-postana yeni şifre belirleyebileceğin bir bağlantı göndereceğiz.'),
       this.form('Bağlantı gönder', [this.email()], async (f) => { await this.s.backend.sendReset(f.email!.trim()); this.note = f.email!.trim(); this.view = 'sent'; this.draw(); }),
       el('p.links', {}, this.link('Girişe dön', 'in'))];
   }
-  private newpass() { return [el('h2', {}, 'Yeni şifre belirle'), this.form('Şifreyi kaydet', [this.pass('Yeni şifre', true)], async (f) => { await this.s.backend.setPassword(f.password!); this.view = 'me'; this.draw(); })]; }
   private me() {
     const { s } = this, p = s.points, up = nextRank(p);
     return [el('h2', {}, s.me?.username ?? 'Hesap'),
       el('p', {}, `${rank(p).name}, ${p} puan.${up ? ` ${up.name} olmana ${up.from - p} puan kaldı.` : ''}`),
-      el('p.links', {}, el('button.primary', { type: 'button', onclick: async () => { await s.backend.signOut(); this.box.close(); } }, 'Çıkış yap'), this.link('Hesabımı sil', 'delete'))];
+      el('p.links', {}, el('button.primary', { type: 'button', onclick: async () => { await s.backend.signOut(); this.box.close(); } }, 'Çıkış yap'), s.me?.admin ? el('button.link', { type: 'button', onclick: () => { this.box.close(); location.hash = 'yonetici'; } }, 'Yönetici sayfası') : null, this.link('Hesabımı sil', 'delete'))];
+  }
+  /** Somebody without the right opened the admin page. Its owner finds here what to write down to get in. */
+  private closed() {
+    return [el('h2', {}, 'Yöneticilere özel'), el('p', {}, 'Bu sayfayı yalnızca site yöneticileri açabilir. Site senin ise Firestore\'da admins koleksiyonuna, belge kimliği aşağıdaki kod olan bir belge ekle ve sayfayı yenile.'),
+      el('p', {}, el('code', {}, this.s.me?.id ?? '')), el('p.links', {}, this.link('Hesabıma dön', 'me'))];
   }
   private delete() {
     return [el('h2', {}, 'Hesabını sil'), el('p', {}, 'Puanların, yorumların ve kullanıcı adın kalıcı olarak silinir. Atölyedeki montajların bu tarayıcıda kalır.'),
-      this.form('Hesabımı kalıcı olarak sil', [], async () => { await this.s.backend.deleteAccount(); this.box.close(); }),
+      this.form('Hesabımı kalıcı olarak sil', [this.pass('Şifren', false)], async (f) => { await this.s.backend.deleteAccount(f.password!); this.box.close(); }),
       el('p.links', {}, this.link('Vazgeç', 'me'))];
   }
 }

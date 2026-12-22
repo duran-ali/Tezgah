@@ -1,0 +1,100 @@
+rules_version = '2';
+// Who may read and write what. There is no server code: the browser writes and these rules check every write.
+// Paste this file into Firebase console > Firestore Database > Rules. Tests: npm run test:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(id) { return signedIn() && request.auth.uid == id; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+
+    // ---------- people ----------
+    // The same letters in any case or with Turkish dots count as one name, so nobody can pose as somebody else.
+    function fold(name) {
+      return name.replace('[Çç]', 'c').replace('[Ğğ]', 'g').replace('[Iıİ]', 'i').replace('[Öö]', 'o').replace('[Şş]', 's').replace('[Üü]', 'u').lower();
+    }
+    function worth(b, id, points) { return id in b ? points + (b[id] ? 50 : 0) : 0; }
+    function total(b) { return worth(b, '6497-1', 100) + worth(b, '6498-1', 100) + worth(b, '7001', 150) + worth(b, '2824-2', 250); }
+    // A finished movement stays finished and a hand bonus stays earned.
+    function kept(was, next, id) { return id in next ? next[id] is bool && (!(id in was) || !was[id] || next[id]) : !(id in was); }
+    function buildsOk(was, next) {
+      return next.keys().hasOnly(['6497-1', '6498-1', '7001', '2824-2'])
+        && kept(was, next, '6497-1') && kept(was, next, '6498-1') && kept(was, next, '7001') && kept(was, next, '2824-2');
+    }
+    function finished(was, next) {
+      return next.diff(was).affectedKeys().hasOnly(['builds', 'points', 'count', 'at']) && buildsOk(was.builds, next.builds)
+        && next.points == total(next.builds) && next.count == next.builds.size() && next.at == request.time;
+    }
+    // Notes the comment written together with this. 20 seconds between comments; after 30 of them the first must be a day old.
+    function commented(was, next) {
+      let l = next.last;
+      return next.diff(was).affectedKeys().hasOnly(['last']) && l.keys().hasOnly(['id', 'at', 'n', 'since']) && l.at == request.time && l.id is string
+        && existsAfter(/databases/$(database)/documents/comments/$(l.id))
+        && (!('last' in was) ? l.n == 1 && l.since == request.time
+          : request.time > was.last.at + duration.value(20, 's')
+            && (l.n == was.last.n + 1 && l.n <= 30 && l.since == was.last.since
+              || l.n == 1 && l.since == request.time && request.time > was.last.since + duration.value(1, 'd')));
+    }
+    match /users/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50 || isAdmin();
+      allow create: if isMe(id) && request.resource.data.keys().hasOnly(['name', 'builds', 'points', 'count', 'at', 'joined'])
+        && request.resource.data.name is string && request.resource.data.name.matches('^[A-Za-z0-9_ÇĞİÖŞÜçğıöşü]{3,20}$')
+        && getAfter(/databases/$(database)/documents/names/$(fold(request.resource.data.name))).data.id == id
+        && request.resource.data.builds == {} && request.resource.data.points == 0 && request.resource.data.count == 0
+        && request.resource.data.at == request.time && request.resource.data.joined == request.time;
+      allow update: if isMe(id) && (finished(resource.data, request.resource.data) || commented(resource.data, request.resource.data));
+      allow delete: if isMe(id) && !existsAfter(/databases/$(database)/documents/names/$(fold(resource.data.name)));
+    }
+    match /names/{key} {
+      allow get: if true;
+      allow create: if signedIn() && request.resource.data == { 'id': request.auth.uid }
+        && !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && fold(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.name) == key;
+      allow delete: if isMe(resource.data.id) && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    // Added by hand in the console: a document whose id is the owner's user id.
+    match /admins/{id} { allow get: if isMe(id); }
+    // People an admin has stopped from commenting.
+    match /blocked/{id} {
+      allow get: if isMe(id) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data == { 'at': request.time };
+    }
+
+    // ---------- comments ----------
+    match /comments/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50 || isAdmin();
+      allow create: if signedIn() && commentOk(request.resource.data, id);
+      allow delete: if isMe(resource.data.user) || isAdmin();
+      function commentOk(c, id) {
+        let me = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        return c.keys().hasOnly(['user', 'name', 'calibre', 'body', 'at']) && c.user == request.auth.uid && c.name == me.name && c.at == request.time
+          && (c.calibre == null || c.calibre in ['6497-1', '6498-1', '7001', '2824-2'])
+          && c.body is string && c.body == c.body.trim() && c.body.size() >= 2 && c.body.size() <= 500
+          && me.last.id == id && me.last.at == request.time
+          && !exists(/databases/$(database)/documents/blocked/$(request.auth.uid));
+      }
+    }
+
+    // ---------- visits ----------
+    // One document of totals per day in Istanbul, named like 2026-12-22. No address, no browser details, no visitor id.
+    // week and month count browsers that came for the first time in that week or month, so their sums are people, not days.
+    match /days/{day} {
+      allow read: if isAdmin();
+      allow create: if day == today() && dayOk({ 'visits': 0, 'users': 0, 'week': 0, 'month': 0, 'fresh': 0, 'members': 0 }, request.resource.data);
+      allow update: if day == today() && dayOk(resource.data, request.resource.data);
+      function two(n) { return n < 10 ? '0' + string(n) : string(n); }
+      function today() { let t = request.time + duration.value(3, 'h'); return string(t.year()) + '-' + two(t.month()) + '-' + two(t.day()); }
+      function dayOk(was, next) {
+        let visits = next.visits - was.visits; let users = next.users - was.users; let week = next.week - was.week;
+        let month = next.month - was.month; let fresh = next.fresh - was.fresh; let members = next.members - was.members;
+        return next.keys().hasOnly(['visits', 'users', 'week', 'month', 'fresh', 'members'])
+          && next.visits is int && next.users is int && next.week is int && next.month is int && next.fresh is int && next.members is int
+          && (visits == 1 && members == 0 && users in [0, 1] && week in [0, users] && month in [0, users] && fresh in [0, 1] && fresh <= week && fresh <= month
+            || visits == 0 && users == 0 && week == 0 && month == 0 && fresh == 0 && members == 1 && signedIn()
+              && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.joined > request.time - duration.value(2, 'm'));
+      }
+    }
+  }
+}

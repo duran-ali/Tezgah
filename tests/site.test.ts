@@ -1,15 +1,15 @@
-import sql from '../supabase/migrations/20261222120000_site.sql?raw';
+import rules from '../firebase/firestore.rules?raw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALIBRE_IDS } from '../src/sim/calibres';
-import { explain, Problem, USERNAME, type Backend, type Me } from '../src/site/backend';
+import { explain, foldName, Problem, USERNAME, type Backend, type Me } from '../src/site/backend';
 import { HAND_BONUS, merge, nextRank, POINTS, rank, RANKS, total, worth } from '../src/site/points';
 import { Session } from '../src/site/session';
 
 describe('points', () => {
-  it('match the database, which is the one that counts', () => {
-    const rows = [...sql.matchAll(/\('(\d{4}(?:-\d)?)', (\d+), (\d+)\)/g)].map((m) => [m[1], +m[2]!, +m[3]!]);
-    expect(rows).toEqual(CALIBRE_IDS.map((id) => [id, POINTS[id], HAND_BONUS]));
-    expect(sql).toContain(USERNAME.source.replace('^', "'^"));
+  it('match the server rules, which are the ones that count', () => {
+    expect([...rules.matchAll(/worth\(b, '([\d-]+)', (\d+)\)/g)].map((m) => [m[1], +m[2]!])).toEqual(CALIBRE_IDS.map((id) => [id, POINTS[id]]));
+    expect(rules).toContain(`b[id] ? ${HAND_BONUS} : 0`); expect(rules).toContain(`matches('${USERNAME.source}')`);
+    for (const [, list] of rules.matchAll(/\[('\d{4}[^\]]*)\]/g)) expect(list!.replace(/'/g, '').split(', ')).toEqual(CALIBRE_IDS);
   });
   it('make a master of whoever builds all four by hand, and nobody sooner', () => {
     const all = CALIBRE_IDS.reduce((s, id) => s + worth(id, true), 0);
@@ -24,8 +24,9 @@ describe('points', () => {
 });
 
 it('server errors become sentences', () => {
-  expect(explain({ message: 'Invalid login credentials' }).message).toBe('E-posta ya da şifre yanlış.');
-  expect(explain({ code: 'P0001', message: 'too_fast' }).message).toMatch(/20 saniye/);
+  expect(explain({ code: 'auth/invalid-credential', message: 'Firebase: Error (auth/invalid-credential).' }).message).toBe('E-posta ya da şifre yanlış.');
+  expect(explain('too_fast').message).toMatch(/Biraz bekleyip/); expect(explain({ code: 'resource-exhausted' }).message).toMatch(/Yarın/);
+  expect(foldName('ÇIĞLIK_Şöförü')).toBe('ciglik_soforu'); expect(foldName('İstanbul')).toBe(foldName('ISTANBUL'));
   expect(explain(new TypeError('Failed to fetch')).message).toMatch(/Sunucuya ulaşılamadı/);
   const p = new Problem('x'); expect(explain(p)).toBe(p);
 });
@@ -35,9 +36,9 @@ describe('session', () => {
   beforeEach(() => { kept.clear(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) }); });
   const fake = (finish: Backend['finish']) => {
     let tell!: Parameters<Backend['watch']>[0];
-    const visit = vi.fn(async () => {});
-    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null, false); }, finish, visit } as unknown as Backend);
-    return { s, visit, enter: (me: Me | null) => tell(me, false) };
+    const visit = vi.fn(async (_: unknown) => {});
+    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null); }, finish, visit } as unknown as Backend);
+    return { s, visit, enter: (me: Me | null) => tell(me) };
   };
   const flush = () => new Promise((r) => setTimeout(r));
   const ada = (builds = {}): Me => ({ id: 'a', username: 'ada', admin: false, builds });
@@ -52,11 +53,11 @@ describe('session', () => {
     // The next person at this browser starts from zero.
     enter(null); await flush(); expect(s.points).toBe(0);
   });
-  it('counts a browser once a day, and tries again when the server was away', async () => {
+  it('counts a visit, and tries again when the server was away', async () => {
     const { s, visit } = fake(async () => ada());
     visit.mockRejectedValueOnce(new Error('Failed to fetch'));
-    await s.visit(); expect(visit).toHaveBeenCalledTimes(1);
-    await s.visit(); await s.visit(); expect(visit).toHaveBeenCalledTimes(2);
+    await s.visit(); await s.visit(); await s.visit();
+    expect(visit.mock.calls).toEqual([[{ today: true, week: true, month: true, ever: true }], [{ today: true, week: true, month: true, ever: true }]]);
   });
   it('does not lose a finished movement when the server is away', async () => {
     let up = false;

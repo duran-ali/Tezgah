@@ -1,5 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film|phone> [url] [screenshot dir] [calibre]
- * film: welcome film and scrolling. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`).
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film|phone|admin> [url] [screenshot dir] [calibre]
+ * film: welcome film and scrolling. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`). admin: the admin page.
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -18,7 +18,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
   // Software rendering is slow; these parts look at the page, not at the picture.
   const quiet = () => p.evaluate(() => { window.saat.debug.stage.render = () => {}; });
-  if (['site', 'film', 'phone'].includes(part)) await quiet();
+  if (['site', 'film', 'phone', 'admin'].includes(part)) await quiet();
   if (part === 'film') {
     // The welcome film plays, leaves the stage to the poster and comes back.
     const film = () => p.evaluate(() => ({ t: window.saat.debug.film.time, on: document.documentElement.classList.contains('filming') })), wait = (ms) => p.waitForTimeout(ms);
@@ -94,13 +94,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.getByRole('button', { name: 'Puanımı hesaba yaz' }).click();
     await p.locator('dialog [name=username]').fill('a b!'); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('deneme-1234');
     await p.locator('dialog button[type=submit]').click(); await p.getByText('Kullanıcı adı 3 ile 20').waitFor(); if (out) await p.screenshot({ path: `${out}/site-signup.png` });
-    await p.locator('dialog [name=username]').fill('Şule_7'); await p.locator('dialog button[type=submit]').click(); await p.locator('dialog').waitFor({ state: 'hidden' });
-    assert.match(await p.locator('.who').innerText(), /Şule_7 200 puan/); assert.match(await p.locator('.masters tbody').innerText(), /Şule_7\s+1\s+200/);
+    await p.locator('dialog [name=username]').fill('Şule_7'); await p.locator('dialog button[type=submit]').click(); await p.locator('dialog.account').waitFor({ state: 'hidden' });
+    assert.match(await p.locator('.who').innerText(), /Şule_7 200 puan/); await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.locator('.masters tbody').waitFor(); assert.match(await p.locator('.masters tbody').innerText(), /Şule_7\s+1\s+200/);
     // Comments are shown as text, limited in pace, and removed only after a second click.
     const nasty = '<img src=x onerror="window.bad=1"> güzel';
     await p.locator('.write textarea').fill(nasty); await p.getByRole('button', { name: 'Yorumu gönder' }).click();
     await p.locator('.comments li', { hasText: nasty }).waitFor(); assert.equal(await p.evaluate(() => window.bad), undefined); assert.equal(await p.locator('.comments img').count(), 0);
-    await p.locator('.write textarea').fill('hemen bir daha'); await p.getByRole('button', { name: 'Yorumu gönder' }).click(); await p.getByText('20 saniye bekleyip').waitFor();
+    await p.locator('.write textarea').fill('hemen bir daha'); await p.getByRole('button', { name: 'Yorumu gönder' }).click(); await p.getByText('Biraz bekleyip').waitFor();
     if (out) { await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/site-points.png` }); }
     await p.getByRole('button', { name: 'Sil', exact: true }).click(); await p.getByRole('button', { name: 'Silmeyi onayla' }).click(); await p.getByText('Henüz yorum yok').waitFor();
     // The session survives a reload; signing out leaves nothing behind.
@@ -108,8 +108,32 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor(); assert.equal(await points(), '0');
     await p.locator('.who').click(); await fill('E-posta', 'yok@example.com'); await fill('Şifre', 'xxxxxxxx'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
     await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'Şule_7 200 puan' }).waitFor();
-    await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await p.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' }).click(); await p.getByText('Liste boş').waitFor();
+    await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await fill('Şifren', 'deneme-1234'); await p.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' }).click(); await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.getByText('Liste boş').waitFor();
     assert.deepEqual(errors, []); console.log('E2E site OK'); await b.close(); return;
+  }
+  if (part === 'admin') {
+    const press = (n) => p.locator('.admin').getByRole('button', { name: n, exact: true }).click(), title = (i) => p.locator('.admin section h3').nth(i).textContent(), cols = () => p.locator('.chart').first().locator('.col').count();
+    // The address leads a guest to the sign-in form, and on to the page.
+    await p.evaluate(() => { location.hash = 'yonetici'; }); await p.locator('dialog.account[open]').waitFor(); await p.getByRole('button', { name: 'Hesabım yok, kayıt ol' }).click();
+    await p.locator('dialog [name=username]').fill('Ada'); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('deneme-1234'); await p.locator('dialog button[type=submit]').click(); await p.locator('.admin .tiles').waitFor();
+    for (const [width, height] of [[1280, 800], [390, 780], [844, 390], [320, 640]]) {
+      await p.setViewportSize({ width, height }); await p.waitForTimeout(150);
+      for (const t of ['Üyeler', 'Yorumlar', 'Özet']) { await press(t); await p.waitForTimeout(100); assert.equal(await p.evaluate(() => { const d = document.querySelector('.admin'); return d.scrollWidth - d.clientWidth; }), 0, `${t} is too wide at ${width}`); }
+      await p.locator('.admin .tiles').waitFor(); assert.ok(await p.evaluate(() => [...document.querySelectorAll('.chart')].every((c) => Math.abs(c.querySelector('svg').clientWidth - c.clientWidth) < 2)));
+    }
+    await p.setViewportSize({ width: 1280, height: 800 });
+    assert.equal(await title(0), 'Haftalık kullanıcı sayısı'); assert.equal(await title(1), 'Bir önceki haftaya göre değişim'); assert.equal(await cols(), 12);
+    await press('Aylık'); assert.equal(await title(1), 'Bir önceki aya göre değişim'); assert.equal(await cols(), 6); await press('Günlük'); assert.equal(await cols(), 30);
+    await p.locator('.admin [data-measure=visits]').click(); assert.equal(await title(0), 'Günlük ziyaret sayısı');
+    // The pointer and the arrow keys read out a column; the other chart follows.
+    const c = p.locator('.chart').first(); await c.hover(); await p.locator('.tip').first().waitFor(); assert.match(await p.locator('.tip').first().textContent(), /ziyaret.*20\d\d/); assert.equal(await p.locator('.chart .on').count(), 2);
+    await c.focus(); await p.keyboard.press('End'); assert.match(await p.locator('.tip').first().textContent(), /Henüz bitmedi/); await p.keyboard.press('ArrowLeft'); assert.match(await p.locator('.tip').first().textContent(), /(arttı|azaldı|değişmedi)/);
+    // Own dates. A range too long for days turns to weeks. The table has the same rows as the chart.
+    await p.locator('.filters select').selectOption('own'); await p.getByLabel('Başlangıç').fill(new Date(Date.now() - 200 * 864e5).toISOString().slice(0, 10)); await p.locator('.filters [data-unit=week][aria-pressed=true]').waitFor();
+    assert.equal(await p.locator('.admin details tbody tr').count(), await cols());
+    await p.keyboard.press('Escape'); await p.locator('.admin').waitFor({ state: 'hidden' }); await p.waitForFunction(() => location.hash === '');
+    await p.locator('.who').click(); await p.getByRole('button', { name: 'Yönetici sayfası' }).click(); await p.locator('.admin .tiles').waitFor(); await p.goBack(); await p.locator('.admin').waitFor({ state: 'hidden' });
+    assert.deepEqual(errors, []); console.log('E2E admin OK'); await b.close(); return;
   }
   const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
   if (seed) { await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, parts: order.slice(0, seed) })]); await p.reload(); }

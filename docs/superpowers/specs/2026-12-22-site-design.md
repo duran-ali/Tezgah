@@ -24,4 +24,6 @@ rolex.com, vacheron-constantin.com, iwc.com, omegawatches.com ve breguet.com oto
 - **Yazı:** Tek aile, Archivo. Büyük yazılar dar ve kalın, metin normal genişlikte.
 - **Kadran:** Yalnızca teknik bilgi, İngilizce: 17 JEWELS, AUTOMATIC. Marka adı yok.
 - **Puan:** 100, 100, 150, 250. Her parça elle yerleştirildiyse 50 daha. Unvanlar: Çırak 0, Kalfa 100, Usta 400, Başusta 800.
-- **Sunucu:** Supabase. Tarayıcı yalnızca okur, bütün yazmalar denetleyen işlevlerden geçer. Ziyaretler gün gün sayılır, kişisel veri tutulmaz ve sayfada gösterilmez. Toplamı yalnızca site sahibi görür, bunun için yönetici sayfasında bir analiz ekranı planlanıyor.
+- **Sunucu:** Firebase, ücretsiz Spark planı. Supabase'in ücretsiz proje hakkı doluydu. Firebase kart istemez, şifre postalarını kendisi gönderir ve yerel sunucusuyla uçtan uca sınanabilir. Sunucuda kod yoktur: tarayıcı yazar, `firebase/firestore.rules` her yazmayı denetler. Puan, ad, yorum aralığı ve ziyaret artışı kurallarda yeniden hesaplanır.
+- **Ziyaret sayımı:** Gün başına bir toplam. Tarayıcı o gün, hafta ve ay ilk kez mi geldiğini kendi bildirir. Böylece kişiler, kimlik saklamadan haftalık ve aylık da bir kez sayılır. Sayfada gösterilmez.
+- **Yönetici sayfası:** `#yonetici`. Özet, yorumlar, üyeler. Tek ölçü seçilir, üstte sayısı, altta bir önceki döneme göre değişimi durur. Bitmemiş dönem açık renktir ve karşılaştırmaya girmez, yoksa her pazartesi düşüş görünürdü. Artış mavi, azalış kırmızı: renk körlüğünde de ayrılır.

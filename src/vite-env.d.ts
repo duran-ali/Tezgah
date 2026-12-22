@@ -1,2 +1,2 @@
 /// <reference types="vite/client" />
-interface ImportMetaEnv { readonly VITE_SUPABASE_URL?: string; readonly VITE_SUPABASE_KEY?: string; readonly VITE_DEMO?: string }
+interface ImportMetaEnv { readonly VITE_FIREBASE_API_KEY?: string; readonly VITE_FIREBASE_PROJECT_ID?: string; readonly VITE_FIREBASE_LOCAL?: string; readonly VITE_DEMO?: string }
