@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, Mesh, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3,
+  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, Mesh, MOUSE, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, TOUCH, Vector3,
   Vector2, WebGLRenderer, WebGLRenderTarget, type Object3D, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -88,6 +88,8 @@ export class Stage {
   set tall(on: boolean) {
     this.controls.maxDistance = on ? 620 : 260; if (this.scene.fog instanceof Fog) this.scene.fog.near = on ? 560 : 330;
     this.sun.position.set(-70, 130, -62).multiplyScalar(on ? 2.2 : 1); }
+  /** What one finger or the left button does on the bench: slide the picture or go round the watch. */
+  set sliding(on: boolean) { this.controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE; this.controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE; }
   /** The workshop around the watch. */
   bench: Object3D | null = null;
 

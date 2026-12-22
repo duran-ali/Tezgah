@@ -25,6 +25,8 @@ export interface Host {
   /** Takes the watch on the welcome screen apart, or puts it together. */
   expandHero(): void;
   zoomHero(f: number): void;
+  /** Dragging slides the picture, or turns the watch again. */
+  slideHero(): void;
 }
 
 /** The front page: the welcome watch, a poster for the chosen movement, then the catalogue, points, comments and the counter. */
@@ -34,6 +36,7 @@ export class Home {
   readonly stills = { welcome: el('canvas.still', { 'aria-hidden': 'true' }), poster: el('canvas.still', { 'aria-hidden': 'true' }) };
   readonly welcome = el('section.welcome', { 'aria-label': 'Karşılama' });
   private readonly hint = el('p.hint.on', {}, 'Bir parçaya dokun, adını ve görevini öğren. Sürükleyince saat döner.');
+  private readonly slide = el('button.quiet.slide', { type: 'button', 'aria-pressed': 'false', onclick: () => this.host.slideHero() }, 'Kaydır');
   private readonly expand = el('button.quiet', { type: 'button', onclick: () => this.host.expandHero() }, 'Genişlet');
   readonly poster = el('section.poster', { id: 'sec', 'aria-label': 'Seçili mekanizma' });
   readonly page = el('div.page');
@@ -57,7 +60,7 @@ export class Home {
       el('div.say', {}, el('h1', {}, el('span.sr', {}, 'Saat Atölyesi. '), 'Saatin içini gör, sonra kendin kur'),
         el('p.sr', {}, 'Arka planda bir 6497-1, havada parçalarına ayrılmış halde çalışıyor.'),
         el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'), this.expand,
-          el('div.zoom', { role: 'group', 'aria-label': 'Yakınlık' }, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
+          el('div.zoom', { role: 'group', 'aria-label': 'Görünüm' }, this.slide, zoom('Uzaklaş', '−', 1 / 1.45), zoom('Yaklaş', '+', 1.45)))), this.hint));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
       s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
@@ -106,6 +109,7 @@ export class Home {
   }
   get textHeight() { return [...this.poster.children].reduce((h, e) => h + (e as HTMLElement).offsetHeight, 0); }
   expanded(on: boolean) { this.expand.textContent = on ? 'Topla' : 'Genişlet'; }
+  sliding(on: boolean) { this.slide.setAttribute('aria-pressed', String(on)); }
   /** Once a part has been asked about, the hint has done its work. */
   hinted() { this.hint.classList.remove('on'); }
   /** The poster always opens on the dial. */

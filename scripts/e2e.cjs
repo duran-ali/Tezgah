@@ -54,10 +54,24 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
       await p.mouse.move(...at); await p.mouse.down(); await p.mouse.move(at[0] + 160, at[1] + 40, { steps: 8 }); await p.mouse.up(); await wait(400);
       assert.notDeepEqual(await turn(), q0); assert.equal(await chosen(), 'plate'); assert.notDeepEqual(await bubble.boundingBox(), was); await p.keyboard.press('Escape'); }
     { const dist = () => p.evaluate(() => window.saat.debug.stage.camera.position.length()), d = await dist(); await p.getByRole('button', { name: 'Yaklaş' }).click(); await p.waitForFunction((d) => window.saat.debug.stage.camera.position.length() < d * 0.95, d); const n = await dist(); await p.getByRole('button', { name: 'Uzaklaş' }).click(); await p.waitForFunction((n) => window.saat.debug.stage.camera.position.length() > n * 1.05, n); }
+    // Coming closer to a chosen part brings it to the middle; sliding moves the picture with the pointer and does not turn it.
+    { const seen = (id) => p.evaluate((id) => { const d = window.saat.debug, m = d.showcase.watch.parts.get(id), v = m.object.localToWorld(m.anchor.clone()).project(d.stage.camera); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; }, id);
+      const button = (name) => p.getByRole('button', { name, exact: true });
+      await p.mouse.click(...await spot(p, 'crystal')); await bubble.waitFor(); for (let i = 0; i < 3; i++) await button('Yaklaş').click(); await wait(1500);
+      const at = await p.evaluate(() => { const d = window.saat.debug, v = d.bubble.spot.project(d.stage.camera), [x, y] = d.showcase.aside; return [v.x - 2 * x, v.y - 2 * y]; }); assert.ok(Math.hypot(...at) < 0.05, `the part is not in the middle: ${at}`);
+      await p.keyboard.press('Escape'); const slide = p.locator('.zoom .slide'); await slide.click(); assert.equal(await slide.getAttribute('aria-pressed'), 'true');
+      const q0 = await turn(), was = await seen('dial'); await p.mouse.move(700, 400); await p.mouse.down(); await p.mouse.move(820, 340, { steps: 6 }); await wait(200); const now = await seen('dial');
+      assert.deepEqual(await turn(), q0); assert.ok(Math.abs(now[0] - was[0] - 120) < 40 && Math.abs(now[1] - was[1] + 60) < 25, `slid by ${now[0] - was[0]}, ${now[1] - was[1]}`);
+      await p.mouse.up(); await wait(200); const after = await seen('dial'); assert.ok(Math.hypot(after[0] - now[0], after[1] - now[1]) < 2, 'letting go moves the picture');
+      // However far it is pushed, some of the watch stays in sight.
+      for (let i = 0; i < 6; i++) { await p.mouse.move(300, 200); await p.mouse.down(); await p.mouse.move(1200, 700, { steps: 4 }); await p.mouse.up(); }
+      await wait(200); assert.ok(await p.evaluate(() => { const d = window.saat.debug; for (let x = -0.9; x < 1; x += 0.1) for (let y = -0.9; y < 1; y += 0.1) if (d.showcase.watch.hit({ x, y }, d.stage.camera)) return true; return false; }), 'the watch is lost');
+      await slide.click(); for (let i = 0; i < 6; i++) await button('Uzaklaş').click(); await wait(1200); await button('Yaklaş').click(); await wait(600); }
     // One notch of the wheel leads to the movements; scrolling back returns to the watch.
     await p.mouse.move(600, 300); await p.mouse.wheel(0, 100);
     await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !window.saat.debug.showcase.watch.root.visible);
     assert.deepEqual(await p.evaluate(() => { const { watch: w, showcase: h } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, h.watch.root.visible]; }), [true, true, false]);
+    await wait(250); // Chromium drops a wheel notch in the very last moment of a smooth scroll
     await p.mouse.wheel(0, -100); await p.waitForFunction(() => scrollY === 0 && window.saat.debug.showcase.watch.root.visible);
     await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
     // The long page below scrolls freely.

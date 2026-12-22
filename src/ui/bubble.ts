@@ -22,6 +22,8 @@ export class Bubble {
     this.tail = document.createElementNS(NS, 'path'); this.svg.append(this.tail); this.svg.style.display = 'none';
     host.append(this.svg, this.box);
   }
+  /** The spot in the world the bubble points at. */
+  get spot() { return this.hit && this.hit.object.localToWorld(this.hit.at.clone()); }
   get id() { return this.hit?.id ?? null; }
 
   /** `host` is the box whose size the picture has. */

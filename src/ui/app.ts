@@ -95,7 +95,7 @@ export class App implements Host {
   private readonly dateLabel = el('dt', {}, 'Tarih');
   private readonly title = el('span.model');
   private readonly meters = el('section.meters', { 'aria-label': 'Mekanizma durumu' });
-  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now' | 'expand', HTMLButtonElement>;
+  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now' | 'expand' | 'slide', HTMLButtonElement>;
   private tools!: HTMLElement;
   private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement; private rowDate!: HTMLElement; private rowCrown!: HTMLElement;
   private crownButtons = new Map<CrownPosition, HTMLButtonElement>();
@@ -194,6 +194,7 @@ export class App implements Host {
       flip: btn('Saati çevir', () => this.flip()),
       glass: btn('Köprüleri saydamlaştır', () => { this.glass = !this.glass; this.watch.setGlass(this.glass); this.refresh(); }),
       expand: btn('Genişlet', () => this.expandBench(!this.watch.expanded)),
+      slide: btn('Kaydır', () => this.slideMode(!this.sliding)),
       sound: btn('Ses', () => { this.sound.enabled = !this.sound.enabled; this.sound.wake(); this.refresh(); }),
       wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
       release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
@@ -214,7 +215,7 @@ export class App implements Host {
     this.rowCrown = el('div.row', { role: 'group', 'aria-label': 'Tepenin konumu' }, ...this.crownButtons.values());
     this.rowDate = el('div.row', {}, this.b.date, this.b.today);
     this.rowSet = el('div.row', {}, this.b.back, this.b.fwd, this.b.now);
-    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.expand, this.b.glass, this.b.sound)));
+    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.expand, this.b.slide, this.b.glass, this.b.sound)));
 
     this.meters.append(this.stateText,
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
@@ -259,7 +260,7 @@ export class App implements Host {
     this.home.welcome.hidden = this.home.poster.hidden = this.home.page.hidden = false;
     this.watch.setGlass(false);
     this.watch.clear(); for (const p of this.cal.parts) this.watch.show(p.id);
-    this.leaveApart();
+    this.slideMode(false); this.leaveApart();
     // The poster watch runs and shows the visitor's own time and date.
     const n = new Date(), d = this.demo;
     d.reset(); d.caps = ALL_CAPS(this.cal); d.wind = this.cal.windTurns * 0.9;
@@ -333,16 +334,27 @@ export class App implements Host {
     this.watch.setGlass(this.glass);
     this.worn = !this.assembly.next; this.watch.wear(this.worn ? 'bench' : null);
     this.message = ''; this.stateNote = ''; this.focusPart = null;
-    this.leaveApart(); this.framing(); this.rebuildTray(); this.toStep();
+    this.slideMode(false); this.leaveApart(); this.framing(); this.rebuildTray(); this.toStep();
   }
 
   // ---------- taken apart ----------
-  private expandWelcome(on: boolean, atOnce = !this.moves) { this.ask(null); this.showcase.watch.expand(on, atOnce); this.home.expanded(on); this.stale = true; }
+  private expandWelcome(on: boolean, atOnce = !this.moves) { this.ask(null); this.showcase.watch.expand(on, atOnce); this.showcase.whole(); this.home.expanded(on); this.stale = true; }
   /** The buttons of the welcome screen. */
   expandHero() { this.expandWelcome(!this.showcase.watch.expanded); }
-  zoomHero(f: number) { this.showcase.closer(f); this.stale = true; }
+  zoomHero(f: number) {
+    const spot = this.bubble.spot;
+    if (f > 1 && spot) this.showcase.focus(spot); // closer to the part that was asked about
+    this.showcase.closer(f); this.stale = true;
+  }
+  private sliding = false;
+  /** Dragging slides the picture instead of turning the watch. */
+  slideMode(on: boolean) {
+    this.sliding = on; this.stage.sliding = on; this.home.sliding(on); this.b.slide.setAttribute('aria-pressed', String(on));
+    document.documentElement.classList.toggle('sliding', on);
+  }
+  slideHero() { this.slideMode(!this.sliding); }
   private expandBench(on: boolean) {
-    this.ask(null); this.watch.expand(on, !this.moves); this.stage.tall = on;
+    this.ask(null); this.watch.expand(on, !this.moves); this.stage.tall = on; if (!on) this.slideMode(false);
     this.refresh(); // the controls make room first
     if (on) {
       // Seen from 30 degrees above, the whole column between the case and the last part.
@@ -352,7 +364,7 @@ export class App implements Host {
   }
   private leaveApart() {
     if (!this.watch.expanded) return;
-    this.ask(null); this.watch.expand(false, !this.moves); this.stage.tall = false; this.refresh();
+    this.ask(null); this.watch.expand(false, !this.moves); this.stage.tall = false; this.slideMode(false); this.refresh();
   }
   /** Names a part in a bubble and lights it up; null closes the bubble. */
   private ask(hit: Hit | null) {
@@ -363,6 +375,7 @@ export class App implements Host {
     const { id } = hit, p = id === 'case' || id === 'bracelet' ? null : w.cal.info(id);
     w.mark(hit.object); this.home.hinted();
     this.bubble.show(hit, p ? { name: p.name, en: p.en, text: p.brief ?? p.why } : BODY[id as keyof typeof BODY], w === this.watch ? this.stageBox : this.home.welcome);
+    if (w !== this.watch && this.showcase.near) this.showcase.focus(this.bubble.spot!);
   }
   /** Fingers and mouse on the picture: turning and zooming the welcome watch, and asking about a part. */
   private gestures() {
@@ -370,9 +383,10 @@ export class App implements Host {
     let moved = 0, gap = 0, last = 0;
     const hero = () => this.inMenu && this.scene === 'welcome';
     const spread = () => { const [a, b] = [...down.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    let slid = false, button = 0;
     c.addEventListener('pointerdown', (e) => {
-      if (e.button) return;
-      if (!down.size) moved = 0;
+      if (e.button && !(hero() && e.button === 2)) return;
+      if (!down.size) { moved = 0; button = e.button; }
       down.set(e.pointerId, { x: e.clientX, y: e.clientY }); gap = spread(); last = e.timeStamp;
       if (hero()) { c.setPointerCapture(e.pointerId); this.showcase.hold(); }
     });
@@ -381,15 +395,24 @@ export class App implements Host {
       const dx = e.clientX - at.x, dy = e.clientY - at.y; moved += Math.hypot(dx, dy); at.x = e.clientX; at.y = e.clientY;
       if (!hero() || moved < 5) return;
       this.stale = true;
-      if (down.size > 1) { const g = spread(); if (gap) this.showcase.closer(g / gap); gap = g; moved = 99; } else this.showcase.drag(dx, dy, (e.timeStamp - last) / 1000);
+      if (down.size > 1) {
+        const g = spread(), [a, b] = [...down.values()], box = c.getBoundingClientRect();
+        this.showcase.pinch(dx / 2, dy / 2, gap ? g / gap : 1, (a!.x + b!.x) / 2 - box.left - box.width / 2, (a!.y + b!.y) / 2 - box.top - box.height / 2);
+        gap = g; moved = 99; slid = true;
+      } else if (this.sliding || button === 2 || e.shiftKey) { this.showcase.slide(dx, dy); slid = true; } else this.showcase.drag(dx, dy, (e.timeStamp - last) / 1000);
       last = e.timeStamp;
     });
     const end = (tap: boolean) => (e: PointerEvent) => {
-      if (!down.delete(e.pointerId) || down.size) return;
+      if (!down.delete(e.pointerId)) return;
+      if (down.size) { gap = 0; return; }
+      if (slid) { slid = false; this.showcase.settle(); }
       if (hero() && e.timeStamp - last > 80) this.showcase.hold(); // held still before letting go
-      if (tap && moved < 8) this.touch(e);
+      if (tap && moved < 8 && !button) this.touch(e);
     };
     c.addEventListener('pointerup', end(true)); c.addEventListener('pointercancel', end(false));
+    c.addEventListener('contextmenu', (e) => { if (hero()) e.preventDefault(); });
+    // Two fingers belong to the watch; without this the browser may take them for scrolling.
+    for (const t of ['touchstart', 'touchmove'] as const) c.addEventListener(t, (e) => { if (hero() && e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
     c.addEventListener('wheel', (e) => { if (hero() && e.ctrlKey) { e.preventDefault(); this.zoomHero(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
   }
   /** Finds the part under a tap. A finger is thicker than a balance staff, so the surroundings count as well. */
@@ -582,7 +605,7 @@ export class App implements Host {
     this.rowSpeed.hidden = m.caps.mode !== 'ticking';
     this.speedButtons.forEach((s, i) => s.setAttribute('aria-pressed', String(m.speed === [0.04, 1, 60, 600][i])));
     if (this.watch.expanded) for (const r of [this.rowRun, this.rowCrown, this.rowDate, this.rowSet, this.rowSpeed]) r.hidden = true;
-    b.glass.hidden = this.watch.expanded;
+    b.glass.hidden = this.watch.expanded; b.slide.hidden = !this.watch.expanded;
     this.meters.hidden = !m.caps.canWind;
     if (!this.inMenu) this.stage.covered = this.tools.offsetHeight;
     this.readouts();
@@ -645,6 +668,7 @@ export class App implements Host {
     if (this.inMenu && this.scene === 'welcome') {
       this.stale = false;
       this.showcase.step(rolling ? dt : 0, this.stage, !upright());
+      this.home.welcome.classList.toggle('near', this.showcase.near);
       this.stage.render(real); this.bubble.follow(this.stage.camera, 60); requestAnimationFrame(this.frame);
       return;
     }

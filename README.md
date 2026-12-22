@@ -9,7 +9,7 @@ Boş bir kasadan başlayıp gerçek bir mekanik saat mekanizmasını parça par�
 | ETA/Peseux 7001 | Elle kurmalı | 23,3 mm | 21.600 | 57 sa | 36 | 2,5 mm incelik |
 | ETA 2824-2 | Otomatik | 25,6 mm | 28.800 | 42 sa | 50 | Rotor, tarih, saniye durdurma |
 
-Ana sayfa çelik bilezikli bir 6497-1 ile açılır. Saat açılıp parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir ve çarklar dönmeye devam eder. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. “Topla” saati yeniden birleştirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır, şimdilik yalnızca 6497-1'de var.
+Ana sayfa çelik bilezikli bir 6497-1 ile açılır. Saat açılıp parçalarına ayrılır, parçalar havada sökülme sırasıyla dizilir ve çarklar dönmeye devam eder. Sürükleyerek her yönden bakabilir, bir parçaya dokunup adını ve görevini okuyabilirsin. Yaklaşınca “Kaydır” ile görüntüyü taşıyabilirsin, telefonda iki parmak da aynı işi görür. “Topla” saati yeniden birleştirir. Aynı görünüm atölyede “Genişlet” düğmesiyle açılır, şimdilik yalnızca 6497-1'de var.
 
 Her mekanizma puan kazandırır. Hesap açanlar puanlarını saklar, listeye girer ve yorum yazar.
 

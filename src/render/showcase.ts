@@ -28,6 +28,9 @@ export class Showcase {
   private touched = false;
   private spin: [number, number] = [0, 0];
   private zoom = 1; private zoomTo = 1;
+  /** What the camera looks at and turns about, measured from the middle of the watch in the watch's own frame. */
+  private off = new Vector3(); private offTo = new Vector3();
+  private stage: Stage | null = null;
   private fitted = ''; private open = { dist: 200, aside: [0, 0] as [number, number] }; private shut = this.open;
 
   constructor(M: Materials, id: CalibreId) {
@@ -45,16 +48,54 @@ export class Showcase {
     m.reset(); m.caps = ALL_CAPS(m.cal); m.wind = m.cal.windTurns * 0.9;
     m.trainTime = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(); m.dateSet = n.getDate() - 1; m.start();
   }
-  get still() { return !this.watch.moving && Math.abs(this.zoom - this.zoomTo) < 1e-3 && Math.hypot(...this.spin) < 1e-3; }
-
-  /** Turns the watch like a ball under the finger; pixels. */
+    /** Turns the watch like a ball under the finger; pixels. */
   drag(dx: number, dy: number, dt: number) {
     this.touched = true; this.rotate(dx * 0.0075, dy * 0.0075);
     if (dt > 0) this.spin = [mix(this.spin[0], (dx * 0.0075) / dt, 0.4), mix(this.spin[1], (dy * 0.0075) / dt, 0.4)];
   }
   hold() { this.spin = [0, 0]; }
   private rotate(x: number, y: number) { this.turn.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), x)).premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), y)).normalize(); }
-  closer(f: number) { this.zoomTo = Math.min(FAR, Math.max(NEAR, this.zoomTo / f)); }
+  closer(f: number) {
+    this.zoomTo = Math.min(FAR, Math.max(NEAR, this.zoomTo / f));
+    if (this.zoomTo > 0.97) this.offTo.set(0, 0, 0); // the whole watch fits again
+  }
+  /** Back to the whole watch. */
+  whole() { this.zoomTo = 1; this.offTo.set(0, 0, 0); }
+  get near() { return this.zoomTo < 0.8; }
+
+  private get middle() { const [a, b] = this.watch.span; return ((a + b) / 2) * this.watch.openness; }
+  private get distance() { return Math.exp(mix(Math.log(this.shut.dist), Math.log(this.open.dist), this.watch.openness)) * this.zoom; }
+  /** Keeps the view on the watch, however far somebody pushes it. */
+  private keep(v: Vector3) {
+    const [a, b] = this.watch.span, m = this.middle, r = Math.hypot(v.x, v.z), R = 22;
+    v.y = Math.min(b - m, Math.max(a - m, v.y)); if (r > R) { v.x *= R / r; v.z *= R / r; }
+    return v;
+  }
+  /** Slides the picture along with the finger; pixels. */
+  slide(dx: number, dy: number) {
+    if (!this.stage) return;
+    this.touched = true; this.hold();
+    const k = 1 / this.stage.scale(this.distance);
+    this.keep(this.off.add(new Vector3(-dx * k, dy * k, 0).applyQuaternion(this.turn.clone().invert()))); this.offTo.copy(this.off);
+  }
+  /** Two fingers: they moved by (dx, dy) and spread by `f`, around a point (px, py) from the middle of the picture. */
+  pinch(dx: number, dy: number, f: number, px: number, py: number) {
+    const [ax, ay] = this.aside, H = this.stage!.host, was = this.zoom;
+    this.zoomTo = this.zoom = Math.min(FAR, Math.max(NEAR, this.zoom / f)); const g = was / this.zoom - 1;
+    this.slide(dx - (px - ax * H.clientWidth) * g, dy - (py + ay * H.clientHeight) * g);
+  }
+  /** After sliding, turning should go round the nearest part of the watch and not a point in front of or behind it. The picture stays as it is. */
+  settle() {
+    const [a, b] = this.watch.span, m = this.middle, inv = this.turn.clone().invert(), eye = new Vector3(0, 0, 1).applyQuaternion(inv), d = this.distance;
+    // Closest point of the watch's axis to the line of sight through the middle of the picture.
+    const c = eye.y, w = this.off, den = 1 - c * c; if (den < 0.02) return;
+    const y = Math.min(b - m, Math.max(a - m, (w.y - c * w.dot(eye)) / den)), t = Math.max(-d * 2, Math.min(d * 0.7, c * y - w.dot(eye)));
+    const zoom = (this.zoom * (d - t)) / d; if (zoom < NEAR || zoom > FAR) return;
+    this.off.addScaledVector(eye, t); this.offTo.copy(this.off); this.zoom = this.zoomTo = zoom;
+  }
+  /** Brings a spot of the watch, given in the world, to the middle. */
+  focus(world: Vector3) { this.touched = true; this.offTo.copy(this.watch.root.worldToLocal(world.clone())); this.offTo.y -= this.middle; this.keep(this.offTo); }
+  private aside: [number, number] = [0, 0];
 
   /** Distance and sideways shift that make the watch, open or shut, fill its part of the picture. */
   private fit(stage: Stage, wide: boolean, open: boolean) {
@@ -72,16 +113,18 @@ export class Showcase {
   }
 
   step(dt: number, stage: Stage, wide: boolean) {
+    this.stage = stage;
     const m = this.movement, { watch } = this;
     m.wind = m.cal.windTurns * 0.9; m.step(dt); watch.update(dt, m);
     const size = `${wide}:${stage.camera.aspect.toFixed(3)}:${watch.span}`;
     if (size !== this.fitted) { this.fitted = size; this.open = this.fit(stage, wide, true); this.shut = this.fit(stage, wide, false); if (!this.touched) this.turn = facing(wide ? REST.wide : REST.tall); }
     if (dt > 0 && Math.hypot(...this.spin) > 1e-3) { this.rotate(this.spin[0] * dt, this.spin[1] * dt); const f = Math.exp(-dt * 5); this.spin = [this.spin[0] * f, this.spin[1] * f]; }
-    this.zoom = dt > 0 ? mix(this.zoomTo, this.zoom, Math.exp(-dt / 0.14)) : this.zoomTo;
-    const k = watch.openness, [a, b] = watch.span, { open, shut } = this;
-    // Turn about the middle of whatever there is to see.
+    const late = dt > 0 ? Math.exp(-dt / 0.14) : 0; this.zoom = mix(this.zoomTo, this.zoom, late); this.off.lerp(this.offTo, 1 - late);
+    const k = watch.openness, { open, shut } = this;
+    // Turn about whatever is in the middle of the picture.
     watch.root.quaternion.copy(this.turn);
-    watch.root.position.set(0, (-(a + b) / 2) * k, 0).applyQuaternion(this.turn);
-    stage.shot(new Vector3(0, 0, Math.exp(mix(Math.log(shut.dist), Math.log(open.dist), k)) * this.zoom), new Vector3(), [mix(shut.aside[0], open.aside[0], k), mix(shut.aside[1], open.aside[1], k)]);
+    watch.root.position.set(0, this.middle, 0).add(this.off).negate().applyQuaternion(this.turn);
+    this.aside = [mix(shut.aside[0], open.aside[0], k), mix(shut.aside[1], open.aside[1], k)];
+    stage.shot(new Vector3(0, 0, this.distance), new Vector3(), this.aside);
   }
 }

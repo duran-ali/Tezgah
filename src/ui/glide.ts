@@ -14,7 +14,8 @@ export function glide(active: () => boolean, top: () => number) {
   const end = () => {
     if (touching || !active()) { from = scrollY; return; }
     const to = goal(from, scrollY, top()); from = scrollY;
-    if (to !== null) scrollTo({ top: to, behavior: 'smooth' });
+    // Counts as arrived at once, so that turning back halfway leads back.
+    if (to !== null) { from = to; scrollTo({ top: to, behavior: 'smooth' }); }
   };
   if ('onscrollend' in (window as object)) addEventListener('scrollend', end);
   else {
