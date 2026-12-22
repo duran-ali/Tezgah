@@ -14,7 +14,7 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
     const send = (o, status = 200) => r.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, contentType: 'application/json', body: o === undefined ? '' : JSON.stringify(o) });
     if (q.method() === 'OPTIONS') return send({});
     if (k === 'rpc/username_free') return send(body.name !== 'dolu'); if (k === 'signup') return send(session); if (k === 'token') return body.password === 'dogru-sifre' ? send(session) : send({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
-    if (k === 'logout') return send(undefined, 204); if (k === 'masters') return send([{ username: 'usta', points: 500, builds: 3 }]);
+    if (k === 'logout' || k === 'rpc/visit') return send(undefined, 204); if (k === 'masters') return send([{ username: 'usta', points: 500, builds: 3 }]);
     const me = () => ({ id: 'u1', username: 'yeni', is_admin: false, builds });
     if (k === 'rpc/me') return send(me()); if (k === 'rpc/finish_build') { builds[body.calibre_id] = body.hand; return send(me()); }
     if (k === 'comment_feed') return send(comments); if (k === 'rpc/add_comment') { comments = [{ id: 1, user_id: 'u1', username: 'yeni', calibre: body.calibre_id, body: body.comment_body, created_at: '2026-12-22T10:00:00Z' }]; return send(1); }
@@ -27,7 +27,7 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
   await go('dolu'); await p.getByText('Bu kullanıcı adı alınmış').waitFor(); await go('yeni'); await p.locator('.who', { hasText: 'yeni 200 puan' }).waitFor();
   assert.deepEqual(calls.filter((c) => c[0] === 'rpc/finish_build').map((c) => c[1]), [{ calibre_id: '7001', hand: true }]); assert.equal(calls.find((c) => c[0] === 'signup')[1].data.username, 'yeni');
   await p.locator('.write textarea').fill('Merhaba'); await p.locator('.write select').selectOption('7001'); await p.getByRole('button', { name: 'Yorumu gönder' }).click(); await p.locator('.comments li', { hasText: '7001, 22 Aralık 2026' }).waitFor();
-  await p.reload(); await p.locator('.who', { hasText: 'yeni 200 puan' }).waitFor({ timeout: 40000 });
+  await p.reload(); await p.locator('.who', { hasText: 'yeni 200 puan' }).waitFor({ timeout: 40000 }); assert.equal(calls.filter((c) => c[0] === 'rpc/visit').length, 1);
   await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor();
   await p.locator('.who').click(); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('yanlis-sifre'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
   await p.locator('dialog [name=password]').fill('dogru-sifre'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'yeni 200 puan' }).waitFor();

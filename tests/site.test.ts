@@ -35,8 +35,9 @@ describe('session', () => {
   beforeEach(() => { kept.clear(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) }); });
   const fake = (finish: Backend['finish']) => {
     let tell!: Parameters<Backend['watch']>[0];
-    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null, false); }, finish } as unknown as Backend);
-    return { s, enter: (me: Me | null) => tell(me, false) };
+    const visit = vi.fn(async () => {});
+    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null, false); }, finish, visit } as unknown as Backend);
+    return { s, visit, enter: (me: Me | null) => tell(me, false) };
   };
   const flush = () => new Promise((r) => setTimeout(r));
   const ada = (builds = {}): Me => ({ id: 'a', username: 'ada', admin: false, builds });
@@ -50,6 +51,12 @@ describe('session', () => {
     expect(sent).toEqual([['7001', true]]); expect(s.points).toBe(200); expect(kept.has('saat-atolyesi:bitenler')).toBe(false);
     // The next person at this browser starts from zero.
     enter(null); await flush(); expect(s.points).toBe(0);
+  });
+  it('counts a browser once a day, and tries again when the server was away', async () => {
+    const { s, visit } = fake(async () => ada());
+    visit.mockRejectedValueOnce(new Error('Failed to fetch'));
+    await s.visit(); expect(visit).toHaveBeenCalledTimes(1);
+    await s.visit(); await s.visit(); expect(visit).toHaveBeenCalledTimes(2);
   });
   it('does not lose a finished movement when the server is away', async () => {
     let up = false;

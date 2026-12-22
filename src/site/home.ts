@@ -67,7 +67,7 @@ export class Home {
   load() {
     this.refresh(); this.s.onChange(() => this.refresh()); // from here on there is a watch to describe
     if (this.s.backend.mode === 'off') return;
-    void this.loadMasters(); void this.loadComments(true);
+    void this.s.visit(); void this.loadMasters(); void this.loadComments(true);
   }
 
   refresh() {

@@ -2,7 +2,7 @@ import type { CalibreId } from '../sim/calibre';
 import type { Backend, Me } from './backend';
 import { merge, total, type Builds } from './points';
 
-const DONE = 'saat-atolyesi:bitenler';
+const DONE = 'saat-atolyesi:bitenler', COUNTED = 'saat-atolyesi:sayildi';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
@@ -47,5 +47,12 @@ export class Session {
         this.tell();
       }
     } catch { /* offline */ } finally { this.syncing = false; }
+  }
+
+  /** Counts this browser once a day. Nothing of it is shown on the page. */
+  async visit() {
+    const today = new Date().toDateString();
+    if (get(COUNTED) === today) return;
+    try { await this.backend.visit(); set(COUNTED, today); } catch { /* not worth telling anyone */ }
   }
 }

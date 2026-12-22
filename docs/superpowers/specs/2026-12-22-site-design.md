@@ -24,4 +24,4 @@ rolex.com, vacheron-constantin.com, iwc.com, omegawatches.com ve breguet.com oto
 - **Yazı:** Tek aile, Archivo. Büyük yazılar dar ve kalın, metin normal genişlikte.
 - **Kadran:** Yalnızca teknik bilgi, İngilizce: 17 JEWELS, AUTOMATIC. Marka adı yok.
 - **Puan:** 100, 100, 150, 250. Her parça elle yerleştirildiyse 50 daha. Unvanlar: Çırak 0, Kalfa 100, Usta 400, Başusta 800.
-- **Sunucu:** Supabase. Tarayıcı yalnızca okur, bütün yazmalar denetleyen işlevlerden geçer.
+- **Sunucu:** Supabase. Tarayıcı yalnızca okur, bütün yazmalar denetleyen işlevlerden geçer. Ziyaretler gün gün sayılır, kişisel veri tutulmaz ve sayfada gösterilmez. Toplamı yalnızca site sahibi görür, bunun için yönetici sayfasında bir analiz ekranı planlanıyor.
