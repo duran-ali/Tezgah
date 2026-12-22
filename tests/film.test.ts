@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DETAILS, KEYS, LENGTH, ROUNDS, detailAt, moment, rotorAt } from '../src/render/film';
 import { HALF, LINKS, PITCH, START, lying } from '../src/render/parts/bracelet';
 import { triangulate } from '../src/geo/solid';
+import { goal } from '../src/ui/glide';
 import { arc, type Ring } from '../src/geo/poly';
 
 describe('welcome film', () => {
@@ -37,6 +38,14 @@ describe('welcome film', () => {
 it('explains each detail in the first two rounds only', () => {
   expect(ROUNDS).toBe(2);
   for (const d of DETAILS) { const t = (d.from + d.to) / 2; expect([0, 1, 2, 3, 40].map((n) => detailAt(t + n * LENGTH)?.name ?? null), d.name).toEqual([d.name, d.name, null, null, null]); }
+});
+
+it('carries the smallest scroll on in its own direction', () => {
+  const top = 800;
+  for (const y of [3, 40, 100, 700]) expect(goal(0, y, top)).toBe(top);
+  for (const y of [760, 700, 100, 3]) expect(goal(top, y, top)).toBe(0);
+  for (const y of [0, top, top + 100, 3000]) expect(goal(0, y, top)).toBeNull();
+  expect(goal(1500, 700, top)).toBe(top); expect(goal(1500, 200, top)).toBe(0);
 });
 
 it('lays the bracelet on the surface without sinking in', () => {

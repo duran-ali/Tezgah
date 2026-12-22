@@ -28,13 +28,20 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.evaluate(() => { window.saat.debug.film.time = 130; }); await p.waitForFunction(() => !document.querySelector('.detail.on')); await wait(300); assert.equal(await p.locator('.detail.on').count(), 0);
     assert.equal(await p.getByRole('button', { name: /Filmi/ }).count(), 0);
     // One turn of the wheel leads to the movements and stops the film; scrolling back lets it go on from there.
-    await p.mouse.move(600, 300); await p.mouse.wheel(0, 500); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !document.documentElement.classList.contains('filming'));
+    await p.mouse.move(600, 300); await p.mouse.wheel(0, 100); // one notch
+    await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2 && !document.documentElement.classList.contains('filming'));
     const held = (await film()).t; await wait(500); assert.equal((await film()).t, held); assert.ok(held >= 130);
     assert.deepEqual(await p.evaluate(() => { const { watch: w, film: f } = window.saat.debug; return [w.root.visible, w.bracelet.object.visible, f.watch.root.visible]; }), [true, true, false]);
-    await p.mouse.wheel(0, -500); await p.waitForFunction((t) => scrollY === 0 && document.documentElement.classList.contains('filming') && window.saat.debug.film.time > t, held);
+    await p.mouse.wheel(0, -100); await p.waitForFunction((t) => scrollY === 0 && document.documentElement.classList.contains('filming') && window.saat.debug.film.time > t, held);
     await p.getByRole('link', { name: 'Saatini seç' }).click(); await p.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2);
-    // The long page below is not caught by the snapping.
-    await p.mouse.wheel(0, 500); await p.waitForFunction(() => scrollY >= 2 * innerHeight - 2); await wait(300); await p.mouse.wheel(0, 260); await wait(700); assert.ok(await p.evaluate(() => scrollY > 2 * innerHeight + 150));
+    // The long page below scrolls freely.
+    await wait(300); await p.mouse.wheel(0, 100); await wait(700); assert.equal(await p.evaluate(() => Math.round(scrollY - innerHeight)), 100);
+    // A finger on the watch scrolls too.
+    { const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), q = await c.newPage(), cdp = await c.newCDPSession(q); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
+      await q.evaluate(() => { window.saat.debug.stage.render = () => {}; });
+      const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] });
+      for (const [d, y] of [[-120, 780], [120, 0]]) { await touch('touchStart', 400); for (let i = 1; i <= 8; i++) { await touch('touchMove', 400 + (d * i) / 8); await q.waitForTimeout(16); } await touch('touchEnd'); await q.waitForFunction((y) => Math.abs(scrollY - y) < 2, y); }
+      await c.close(); }
     await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForFunction(() => document.documentElement.classList.contains('filming'));
     { const q = await b.newPage({ viewport: { width: 420, height: 700 }, reducedMotion: 'reduce' }); await q.goto(url); await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 });
       const t = () => q.evaluate(() => window.saat.debug.film.time), a = await t(); await q.waitForTimeout(400); assert.equal(await t(), a); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth), 420); await q.close(); }

@@ -7,7 +7,7 @@ html.home, .home body, .home #app { height: auto; }
 .still { position: absolute; inset: 0; width: 100%; height: 100%; }
 .home:not(.filming) .behind .still, .filming .welcome .still { visibility: hidden; }
 .home .bar, .home .parts, .home .guide, .home .tools { display: none; }
-.home .stage { overflow: hidden; } .filming .stage { transform: translateY(-100%); } .home .stage canvas { touch-action: auto; }
+.home .stage { overflow: hidden; } .filming .stage { transform: translateY(-100%); } .home .stage canvas { touch-action: auto !important; /* the controls set `none` on the element, which stops a finger from scrolling */ }
 .welcome { position: relative; height: 100svh; overflow: hidden; background: var(--film); color: #fff; }
 .front { position: absolute; inset: 0 0 auto; height: 100svh; z-index: 2; padding: 0 3.2vw clamp(26px, 5svh, 52px); display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; column-gap: 5vw; pointer-events: none; }
 /* Darkens the steel behind the words. Multiplied, so it reads as shadow and not as fog. */
@@ -75,7 +75,7 @@ tr.me { background: var(--ground); color: var(--on); } tr.me td:first-child { pa
 label { display: grid; gap: 6px; width: 100%; } label > span { font-weight: 600; }
 input, textarea, select { font: inherit; color: inherit; width: 100%; padding: 12px; border: 2px solid var(--ink); border-radius: 0; background: #fff; } textarea { resize: vertical; }
 .error { color: #a3101f; font-weight: 600; }
-footer { margin-top: clamp(64px, 9vw, 130px); background: var(--ink); color: #dfe3e2; padding: 38px 3.2vw 46px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px 5vw; align-items: end; }
+footer { margin-top: clamp(64px, 9vw, 130px); background: var(--ink); color: #dfe3e2; padding: 38px 3.2vw 46px; display: grid; grid-template-columns: 1fr 2fr; gap: 20px 5vw; align-items: end; }
 .visits b { display: block; font-size: 3.4rem; line-height: 0.95; font-weight: 800; font-stretch: 66%; color: #fff; font-variant-numeric: tabular-nums; }
 
 .account { border: 0; padding: 0; width: min(28rem, calc(100vw - 28px)); color: var(--ink); background: var(--sheet); border-top: 10px solid var(--ground); } .account::backdrop { background: rgb(10 12 14 / 0.6); }
@@ -98,7 +98,4 @@ footer { margin-top: clamp(64px, 9vw, 130px); background: var(--ink); color: #df
   .ranks li { grid-template-columns: 5rem 1fr auto; }
 }
 @media (prefers-reduced-motion: no-preference) { html.home { scroll-behavior: smooth; } }
-/* One scroll takes you from the film to the movements and back. The long page below scrolls freely. */
-html.home { scroll-snap-type: y mandatory; }
-.home .welcome, .home .shell { scroll-snap-align: start; scroll-snap-stop: always; } .home .page { scroll-snap-align: start; }
 @media (prefers-reduced-motion: reduce) { .detail, .home .shell { transition: none; } }

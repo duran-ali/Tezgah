@@ -61,8 +61,7 @@ export class Home {
         el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parçayı takmazsan arkasındakiler durur, eşapmanı takmazsan zemberek birkaç saniyede boşalır.'))),
       el('section', { id: 'ustalar' }, el('h2', {}, 'Kurdukça ustalaş'), el('div.two', {}, this.standing, this.masters)),
       el('section', { id: 'yorumlar' }, el('h2', {}, 'Yorumlar'), el('div.two', {}, this.write, el('div', {}, this.list, this.more))),
-      el('footer', {}, this.visits, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.'),
-        el('p', {}, 'Ziyaret sayacı yalnızca günlük toplamı tutar, seni tanımaz.')));
+      el('footer', {}, this.visits, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.')));
   }
 
   /** Reads everything that comes from the server. The page is usable before it answers. */

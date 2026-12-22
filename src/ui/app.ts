@@ -1,6 +1,7 @@
 import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2, Vector3 } from 'three';
 import { Sound } from '../audio';
 import { Film, RESTING } from '../render/film';
+import { glide } from './glide';
 import { createMaterials } from '../render/materials';
 import { Stage } from '../render/stage';
 import { Watch } from '../render/watch';
@@ -122,6 +123,7 @@ export class App implements Host {
     this.home.load();
     addEventListener('resize', () => { this.stale = true; if (this.inMenu && !this.switching) this.fitPoster(); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+    if (this.moves) glide(() => this.inMenu && !this.switching, () => this.home.welcome.offsetHeight);
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
   }
 

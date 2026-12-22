@@ -48,6 +48,12 @@ Site kendiliğinden yayınlanmaz. Sırasıyla:
 
 Bu değerler boşken atölye çalışır, üyelik bölümleri "yakında" der. Yorumları yönetmek için kendi satırında `profiles.is_admin` değerini `true` yap.
 
+## Lisans
+
+Kod incelenebilsin diye açıktır, ama henüz bir lisansı yoktur: izin almadan kopyalanamaz, dağıtılamaz veya başka bir projede kullanılamaz. Sitenin kullandığı açık kaynak paketlerin lisansları `public/licenses.txt` dosyasındadır.
+
+ETA ve Peseux adları sahiplerinindir. Bu proje onlarla bağlantılı değildir.
+
 ## Yapı
 
 - `src/sim`: dişli oranları, eşapman, zemberek, montaj sırası. Ekrandan bağımsızdır.
