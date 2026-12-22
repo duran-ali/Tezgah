@@ -1,4 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c> [url] [screenshot dir] [calibre]
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site> [url] [screenshot dir] [calibre]
+ * site: front page, account, comments, points (needs `npm run dev:demo`).
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -15,6 +16,35 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   await p.evaluate((c) => localStorage.setItem('saat-atolyesi:son', c), cal); await p.reload();
   await p.getByRole('button', { name: 'Atölyeye gir' }).waitFor({ timeout: 40000 });
   const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
+  if (part === 'site') {
+    const fill = (l, v) => p.getByLabel(l, { exact: true }).fill(v), points = () => p.locator('.score b').innerText();
+    await p.evaluate(() => { const s = window.saat.debug.stage; s.render = () => {}; });
+    // The poster changes with the movement.
+    await p.locator('.picker').getByRole('button', { name: '7001' }).click(); await p.waitForFunction(() => document.documentElement.dataset.calibre === '7001');
+    await p.getByRole('button', { name: 'Mekanizmayı göster' }).click(); await p.getByRole('button', { name: 'Kadranı göster' }).waitFor();
+    assert.equal(await p.evaluate(() => window.saat.debug.watch.side), 'back');
+    // A guest's points wait and move to the new account.
+    await p.evaluate(() => window.saat.debug.session.finish('7001', true)); assert.equal(await points(), '200');
+    await p.getByRole('button', { name: 'Puanımı hesaba yaz' }).click();
+    await p.locator('dialog [name=username]').fill('a b!'); await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog [name=password]').fill('deneme-1234');
+    await p.locator('dialog button[type=submit]').click(); await p.getByText('Kullanıcı adı 3 ile 20').waitFor(); if (out) await p.screenshot({ path: `${out}/site-signup.png` });
+    await p.locator('dialog [name=username]').fill('Şule_7'); await p.locator('dialog button[type=submit]').click(); await p.locator('dialog').waitFor({ state: 'hidden' });
+    assert.match(await p.locator('.who').innerText(), /Şule_7 200 puan/); assert.match(await p.locator('.masters tbody').innerText(), /Şule_7\s+1\s+200/);
+    // Comments are shown as text, limited in pace, and removed only after a second click.
+    const nasty = '<img src=x onerror="window.bad=1"> güzel';
+    await p.locator('.write textarea').fill(nasty); await p.getByRole('button', { name: 'Yorumu gönder' }).click();
+    await p.locator('.comments li', { hasText: nasty }).waitFor(); assert.equal(await p.evaluate(() => window.bad), undefined); assert.equal(await p.locator('.comments img').count(), 0);
+    await p.locator('.write textarea').fill('hemen bir daha'); await p.getByRole('button', { name: 'Yorumu gönder' }).click(); await p.getByText('20 saniye bekleyip').waitFor();
+    if (out) { await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/site-points.png` }); }
+    await p.getByRole('button', { name: 'Sil', exact: true }).click(); await p.getByRole('button', { name: 'Silmeyi onayla' }).click(); await p.getByText('Henüz yorum yok').waitFor();
+    // The session survives a reload; the visit is not counted twice; signing out leaves nothing behind.
+    const n = await p.locator('.visits b').innerText(); await p.reload(); await p.locator('.who', { hasText: 'Şule_7' }).waitFor({ timeout: 40000 }); assert.equal(await p.locator('.visits b').innerText(), n);
+    await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor(); assert.equal(await points(), '0');
+    await p.locator('.who').click(); await fill('E-posta', 'yok@example.com'); await fill('Şifre', 'xxxxxxxx'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
+    await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'Şule_7 200 puan' }).waitFor();
+    await p.locator('.who').click(); await p.getByRole('button', { name: 'Hesabımı sil' }).click(); await p.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' }).click(); await p.getByText('Liste boş').waitFor();
+    assert.deepEqual(errors, []); console.log('E2E site OK'); await b.close(); return;
+  }
   const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
   if (seed) { await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, parts: order.slice(0, seed) })]); await p.reload(); }
   const enter = p.getByRole('button', { name: seed ? /^Devam et/ : 'Atölyeye gir' });
@@ -59,7 +89,11 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   await dragTo('Ana platin', 'plate'); await p.mouse.up();
   await p.waitForFunction(() => window.saat.debug.assembly.installed.has('plate')); await idle();
 
-  await until('jumper'); await shot('ui-keyless');
+  // Keyboard: Enter picks a part, Enter again places it. Neither this nor dragging counts as help; the button does.
+  const second = p.locator('.card.next'), id2 = order[1], helped = () => p.evaluate((k) => localStorage.getItem(`${k}:yardim`), KEY);
+  await second.focus(); await p.keyboard.press('Enter'); await idle(); await p.keyboard.press('Enter');
+  await p.waitForFunction((n) => window.saat.debug.assembly.installed.has(n), id2); await idle(); assert.equal(await helped(), null);
+  await until('jumper'); await shot('ui-keyless'); assert.equal(await helped(), '1');
   await until('mainspring'); await shot('ui-spring');
   await until('ratchet');
   await p.getByRole('heading', { name: 'Zemberek artık kurulabilir' }).waitFor();
@@ -93,12 +127,12 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
     await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(2500); await shot('ui-shake'); await p.mouse.up();
     assert.ok((await mv()).wind > w0, 'rotor winds'); await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
-  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(800); await shot('ui-final');
+  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.getByText(auto ? '250 puan kazandın' : cal === '7001' ? '150 puan kazandın' : '100 puan kazandın').waitFor(); await shot('ui-final');
 
   // Progress survives a reload.
   await p.reload(); await p.getByRole('button', { name: `Devam et (${order.length}/${order.length})` }).waitFor({ timeout: 40000 });
   await p.setViewportSize({ width: 390, height: 844 }); await p.getByRole('button', { name: /^Devam/ }).click(); await p.waitForTimeout(1500); if (out) await p.screenshot({ path: `${out}/ui-phone-full.png` });
-  await p.getByRole('button', { name: 'Menü' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500);
+  await p.getByRole('button', { name: 'Ana sayfa' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500);
   if (out) await p.screenshot({ path: `${out}/ui-phone.png` });
   }
   assert.deepEqual(errors, []);

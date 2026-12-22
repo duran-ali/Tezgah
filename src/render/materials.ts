@@ -29,7 +29,7 @@ export function createMaterials() {
   const sunray = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.2, clearcoatRoughness: 0.04 });
   const azure = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(circ.normal, 4.4), normalScale: new Vector2(2.4, 2.4), anisotropy: 0.6, anisotropyMap: centred(circ.aniso, 4.4), clearcoat: 0.7, clearcoatRoughness: 0.05 });
 
-  const dark = (m: MeshPhysicalMaterial) => { m.envMapIntensity = 0.2; m.specularIntensity = 0.35; m.clearcoat *= 0.4; return m; };
+  const dark = (m: MeshPhysicalMaterial) => { m.envMapIntensity = 0.3; m.specularIntensity = 0.14; m.specularColor.set(0xb4c4ff); m.clearcoat *= 0.4; return m; };
 
   return {
     rhodium, polished, stripes, perlage, steel, steelPolished, darkSteel, blued, gilt, giltPolished, grained,

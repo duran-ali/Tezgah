@@ -10,7 +10,6 @@ const SUB_R = 4.35;
 const FONT = '"Archivo Variable", Arial, sans-serif';
 /** Dial angle (clockwise from 12) to the movement frame: 12 is +x and 3 is +y. */
 const at = (deg: number, r: number): P => [r * Math.cos(deg * DEG), r * Math.sin(deg * DEG)];
-const number = (n: number) => n.toLocaleString('tr-TR');
 
 /** Flat print seen from the dial side. `px` = pixels per mm. */
 export function print(w: number, h: number, px: number, dialSide: boolean, draw: (g: CanvasRenderingContext2D) => void, metal = false) {
@@ -72,11 +71,10 @@ export function dial(x: Ctx) {
       g.font = `500 4.1px ${FONT}`;
       for (let h = 1; h <= 12; h++) { if (h === subHour) continue; const a = h * 30 * DEG; g.fillText(String(h), 13.35 * Math.sin(a), -13.35 * Math.cos(a) + 0.22); }
     }
-    const thin = look.markers === 'thin';
-    g.font = `${thin ? 500 : 600} ${thin ? 1.15 : 1.36}px ${FONT}`; g.letterSpacing = thin ? '0.6px' : '0.42px'; g.fillText('SAAT ATÖLYESİ', 0.2, -7.4);
+    // Technical data only, in the English of the trade.
     g.font = `400 0.82px ${FONT}`; g.letterSpacing = '0.26px';
     // Small seconds at 6 take the lower half, so the lines go to its side of the centre.
-    const top = subHour === 6 ? -5.6 : 7.2;
+    const top = subHour === 6 ? -6.6 : 7.2;
     look.lines.forEach((t, i) => g.fillText(t, 0.1, top + i * 1.3));
   });
   art.position.z = z - 0.004; p.object.add(art);
@@ -165,7 +163,7 @@ export function caseBack(x: Ctx) {
   p.solid(cut(circle(0, 0, 18.4, 200), circle(0, 0, 16.9, 200)), 3.6, 4.32, slots(M.caseBrushed), { top: 0 }, up);
   const art = print(41, 41, 40, false, (g) => {
     g.fillStyle = '#4a4d52'; g.font = '600 0.95px "Archivo Variable", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const text = `SAAT ATÖLYESİ  ·  KALİBRE ${S.id}  ·  ${S.jewels} TAŞ  ·  ${number(S.beatsPerHour)} V/S  ·  ${S.reserveHours} SAAT  ·  `;
+    const text = `CALIBRE ${S.id}   ·   ${S.jewels} JEWELS   ·   ${S.beatsPerHour.toLocaleString('en-US')} A/H   ·   ${S.reserveHours} H POWER RESERVE   ·   `;
     [...text].forEach((c, i) => { g.save(); g.rotate((i / text.length) * TAU); g.fillText(c, 0, -17.55); g.restore(); });
   }, true);
   art.position.z = 5.455; up.add(art);
@@ -179,7 +177,7 @@ export function bridgeEngraving(x: Ctx) {
   const e = x.L.engraving, z = x.c.spec.automatic ? x.Z.square[0] + 0.19 : x.Z.bridge;
   const m = print(12, 6, 90, false, (g) => {
     g.fillStyle = '#7d5a1c'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `600 1.0px ${FONT}`; g.letterSpacing = '0.2px';
+    g.font = `600 0.82px ${FONT}`; g.letterSpacing = '0.14px';
     g.fillText(e.lines[0], 0, -0.8); g.fillText(e.lines[1], 0, 0.75);
   }, true);
   m.position.set(...(e.at as P), z + 0.004); m.rotation.z = e.turn; m.scale.setScalar(e.size ?? 1);

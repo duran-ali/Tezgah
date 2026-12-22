@@ -75,8 +75,8 @@ const l6497 = (c: Calibre): Layout => ({
   palletBridge: { outline: region(PALLET_OUT), screws: [[6.9, -1.95], [12.6, -7.1]], open: region(PALLET_OPEN), passage: region(PALLET_PASS) },
   cock: { foot: COCK_FOOT, arm: COCK_ARM, screw: [15.1, 3.4], index: 52 * DEG, stud: -70 * DEG },
   balanceR: 6.5,
-  engraving: { at: [5.6, 5.6], turn: 41 * DEG, lines: ['ON YEDİ TAŞ', '6497-1'] },
-  dial: { face: 'blue', ink: '#eef1f4', markers: 'baton', hands: 'dauphine', lines: ['ELLE KURMALI', '17 TAŞ'] },
+  engraving: { at: [5.6, 5.6], turn: 41 * DEG, lines: ['SEVENTEEN JEWELS', '6497-1'] },
+  dial: { face: 'blue', ink: '#eef1f4', markers: 'baton', hands: 'dauphine', lines: ['17 JEWELS'] },
 });
 
 /** The going train and its bridges are the 6497-1's, a quarter turn on; barrel and setting side are mirrored. */
@@ -95,8 +95,8 @@ const l6498 = (c: Calibre): Layout => {
     trainBridge: { outline: edge(quarter(TRAIN)), screws: b.trainBridge.screws.map(quarterV) },
     palletBridge: { outline: region(quarter(PALLET_OUT)), screws: b.palletBridge.screws.map(quarterV), open: region(quarter(PALLET_OPEN)), passage: region(quarter(PALLET_PASS)) },
     cock: { foot: quarter(COCK_FOOT), arm: quarter(COCK_ARM), screw: quarterV(b.cock.screw), index: b.cock.index - Math.PI / 2, stud: b.cock.stud - Math.PI / 2 },
-    engraving: { at: [5.0, -5.6], turn: 132 * DEG, lines: ['ON YEDİ TAŞ', '6498-1'] },
-    dial: { face: 'enamel', ink: '#16181c', markers: 'arabic', hands: 'leaf', lines: ['ELLE KURMALI'] },
+    engraving: { at: [5.0, -5.6], turn: 132 * DEG, lines: ['SEVENTEEN JEWELS', '6498-1'] },
+    dial: { face: 'enamel', ink: '#16181c', markers: 'arabic', hands: 'leaf', lines: ['17 JEWELS'] },
   };
 };
 
@@ -124,8 +124,8 @@ const l7001 = (c: Calibre): Layout => {
       screw: [8.3, -11.3], index: 118 * DEG, stud: 38 * DEG,
     },
     balanceR: 7.1,
-    engraving: { at: [8.3, -4.45], turn: 147 * DEG, lines: ['ON YEDİ TAŞ', '7001'], size: 0.68 },
-    dial: { face: 'silver', ink: '#2a2c30', markers: 'thin', hands: 'slim', lines: ['ELLE KURMALI', '17 TAŞ'] },
+    engraving: { at: [8.3, -4.45], turn: 147 * DEG, lines: ['SEVENTEEN JEWELS', '7001'], size: 0.68 },
+    dial: { face: 'silver', ink: '#2a2c30', markers: 'thin', hands: 'slim', lines: ['17 JEWELS'] },
   };
 };
 
@@ -166,8 +166,8 @@ const l2824 = (c: Calibre): Layout => {
       screw: [10.6, 12.1], index: 90 * DEG, stud: -53 * DEG,
     },
     balanceR: 6.9,
-    engraving: { at: [-9.6, 12.4], turn: 48 * DEG, lines: ['YİRMİ BEŞ TAŞ', '2824-2'] },
-    dial: { face: 'black', ink: '#eef0ee', markers: 'lume', hands: 'lume', lines: ['OTOMATİK', '25 TAŞ'] },
+    engraving: { at: [-9.6, 12.4], turn: 48 * DEG, lines: ['TWENTY-FIVE JEWELS', '2824-2'] },
+    dial: { face: 'black', ink: '#eef0ee', markers: 'lume', hands: 'lume', lines: ['AUTOMATIC', '25 JEWELS'] },
   };
 };
 

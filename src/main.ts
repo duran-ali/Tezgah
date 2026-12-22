@@ -1,5 +1,6 @@
 import '@fontsource-variable/archivo/standard.css';
 import './ui/style.css';
+import './site/site.css';
 import { App } from './ui/app';
 
 const app = new App(document.getElementById('app')!);

@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3,
+  ACESFilmicToneMapping, Box3, Color, DirectionalLight, Fog, Group, HalfFloatType, Mesh, PCFSoftShadowMap, PerspectiveCamera, PlaneGeometry, Scene, ShadowMaterial, Vector3,
   WebGLRenderer, WebGLRenderTarget, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -19,16 +19,15 @@ export class Stage {
   private slow = 0;
   private lift = 0;
   private sun = new DirectionalLight(0xfff3e2, 2.6);
+  private floor = new Mesh(new PlaneGeometry(900, 900), new ShadowMaterial({ color: 0x0a0c10, opacity: 0.42 }));
   private goal: { pos: Vector3; target: Vector3 } | null = null;
 
   constructor(readonly host: HTMLElement) {
-    const r = (this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
+    const r = (this.renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }));
     r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
     r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap;
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.append(r.domElement);
-    this.scene.background = new Color(0x15110e);
-    this.scene.fog = new Fog(0x15110e, 330, 900);
     this.scene.environment = studioEnvironment(r);
     this.scene.environmentIntensity = 0.95;
 
@@ -37,6 +36,9 @@ export class Stage {
     s.shadow.mapSize.set(4096, 4096); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 5;
     const c = s.shadow.camera; c.left = -120; c.right = 120; c.top = 110; c.bottom = -110; c.near = 20; c.far = 320;
     this.scene.add(s, s.target);
+
+    this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -9; this.floor.receiveShadow = true; this.scene.add(this.floor);
+    this.poster = false;
 
     this.camera.position.set(0, 118, 74);
     this.controls = new OrbitControls(this.camera, r.domElement);
@@ -54,6 +56,16 @@ export class Stage {
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
   }
+
+  /** Poster: nothing but the watch and its shadow, on whatever colour the page has behind the canvas. */
+  set poster(on: boolean) {
+    this.floor.visible = on; if (this.bench) this.bench.visible = !on;
+    this.scene.background = on ? null : new Color(0x15110e);
+    this.scene.fog = on ? null : new Fog(0x15110e, 330, 900);
+    this.renderer.setClearColor(0, 0);
+  }
+  /** The workshop around the watch. */
+  bench: Object3D | null = null;
 
   resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);

@@ -13,14 +13,15 @@ await document.fonts.load('600 20px "Archivo Variable"');
 const stage = new Stage(document.getElementById('s')!);
 const cal = calibre((new URLSearchParams(location.search).get('c') ?? '6497-1') as CalibreId), PARTS = cal.parts;
 const M = createMaterials(), watch = new Watch(M, cal), m = new Movement(cal);
-stage.scene.add(workshop(M), watch.root);
+const bench = workshop(M); stage.bench = bench; stage.scene.add(bench, watch.root);
 for (const p of PARTS) watch.build(p.id);
 watch.attach();
 m.caps = ALL_CAPS(cal);
 Object.assign(window, {
   lab: {
     m, watch, stage,
-    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number; time?: number; crown?: 'wind' | 'date' | 'set'; rotor?: number; only?: PartId[] }) {
+    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number; time?: number; crown?: 'wind' | 'date' | 'set'; rotor?: number; only?: PartId[]; poster?: boolean }) {
+      stage.poster = !!o.poster;
       watch.clear();
       for (const p of PARTS) { if (!o.hide?.includes(p.id) && (!o.only || o.only.includes(p.id))) watch.show(p.id); if (p.id === o.upTo) break; }
       m.reset(); m.wind = o.wind ?? 0; m.trainTime = o.time ?? 0; m.rotor = o.rotor ?? 0; m.crown = o.crown ?? 'wind';
