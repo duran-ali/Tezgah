@@ -25,7 +25,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   if (['site', 'welcome', 'poster', 'phone', 'admin'].includes(part)) await quiet();
   // Screen point where a part of the exploded view can be touched: a spot of it that nothing else covers.
   const spot = (q, id, where) => q.evaluate(([id, where]) => {
-    const { stage: s, showcase: h, watch: w } = window.saat.debug, W = where === 'shop' ? w : h.watch, c = s.renderer.domElement.getBoundingClientRect(), part = W.parts.get(id).object;
+    const { stage: s, showcase: h, watch: w } = window.saat.debug, W = where === 'shop' ? w : h.watch, c = s.renderer.domElement.getBoundingClientRect(), part = id === 'clasp' ? W.bracelet.clasp : W.parts.get(id).object;
     W.root.updateMatrixWorld(true); s.camera.updateMatrixWorld();
     // Try the corners and middles of every mesh, then ask the watch itself what lies there.
     const V = W.root.position.constructor, P = [];
@@ -62,7 +62,8 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.locator('.welcome').getByRole('button', { name: 'Genişlet' }).click(); await open(1);
     // Touching a part names it. Another part takes its place; Escape, the button and empty space close it.
     const names = await p.evaluate(() => Object.fromEntries(window.saat.debug.showcase.watch.cal.parts.map((x) => [x.id, [x.name, x.en, x.brief ?? x.why]])));
-    for (const id of ['plate', 'barrel', 'dial']) {
+    names.clasp = ['Toka', 'Folding clasp', 'Bileziğin iki ucunu birleştirir. Yandaki düğmelere basılınca katlanan bıçakları açılır ve saat bilekten çıkar.'];
+    for (const id of ['plate', 'clasp', 'barrel', 'dial']) {
       const at = await spot(p, id); assert.ok(at, `${id} cannot be touched`); await p.mouse.click(...at); await bubble.waitFor(); assert.equal(await chosen(), id);
       assert.deepEqual([await bubble.locator('b').innerText(), await bubble.locator('.en').innerText(), await bubble.locator('p').last().innerText()], names[id]);
       const r = await bubble.boundingBox(); assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 1280 && r.y + r.height <= 800, 'the bubble leaves the screen');

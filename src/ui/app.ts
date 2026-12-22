@@ -47,9 +47,10 @@ function surprise(): CalibreId {
   const last = store.get(WELCOMED), rest = CALIBRE_IDS.filter((c) => c !== last), id = rest[Math.floor(Math.random() * rest.length)]!;
   store.set(WELCOMED, id); return id;
 }
-const BODY: Record<'case' | 'bracelet', Words> = {
+const BODY: Record<'case' | 'bracelet' | 'clasp', Words> = {
   case: { name: 'Kasa', en: 'Case', text: 'Mekanizmayı tutar ve korur. Bezel önden, cam kapak arkadan bunun üzerine oturur.' },
   bracelet: { name: 'Bilezik', en: 'Bracelet', text: 'Baklaları birbirine göre döner, bu yüzden bileğin çevresine sarılır.' },
+  clasp: { name: 'Toka', en: 'Folding clasp', text: 'Bileziğin iki ucunu birleştirir. Yandaki düğmelere basılınca katlanan bıçakları açılır ve saat bilekten çıkar.' },
 };
 const number = (n: number) => n.toLocaleString('tr-TR');
 
@@ -458,7 +459,7 @@ export class App implements Host {
     const w = this.scene === 'welcome' && this.inMenu ? this.showcase.watch : this.watch;
     this.showcase.watch.mark(null); this.watch.mark(null); this.stale = true; this.showcase.asked = !!hit;
     if (!hit) { this.bubble.hide(); return; }
-    const { id } = hit, p = id === 'case' || id === 'bracelet' ? null : w.cal.info(id);
+    const { id } = hit, p = id === 'case' || id === 'bracelet' || id === 'clasp' ? null : w.cal.info(id);
     w.mark(hit.object); this.home.hinted();
     this.bubble.show(hit, p ? { name: p.name, en: p.en, text: p.brief ?? p.why } : BODY[id as keyof typeof BODY], w !== this.watch ? this.home.welcome : this.inMenu ? this.home.poster : this.stageBox);
     if (w !== this.watch && this.showcase.near) this.showcase.focus(this.bubble.spot!);

@@ -75,4 +75,4 @@ export function progress(k: number, share: number) { const LATE = 0.7; return in
 export const reachOf = (places: ReadonlyMap<PartId, Place>) => Math.max(1, ...[...places.values()].map((p) => Math.abs(p.z)));
 
 /** Something the visitor can ask about, and the exact spot they touched, in the object's own frame. */
-export interface Hit { id: PartId | 'case' | 'bracelet'; object: Object3D; at: Vector3 }
+export interface Hit { id: PartId | 'case' | 'bracelet' | 'clasp'; object: Object3D; at: Vector3 }

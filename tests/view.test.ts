@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { HALF, LINKS, PITCH, START, lying } from '../src/render/parts/bracelet';
+import { CLASP, HALF, LINKS, PITCH, START, lying } from '../src/render/parts/bracelet';
 import { triangulate } from '../src/geo/solid';
 import { goal } from '../src/ui/glide';
 import { arc, type Ring } from '../src/geo/poly';
@@ -14,13 +14,22 @@ it('carries the smallest scroll on in its own direction', () => {
 
 it('lays the bracelet on the surface without sinking in', () => {
   for (const [ground, tolerance] of [[() => -9, 0.6], [(x: number) => (x < 30 ? -6.9 : x < 86 ? -11.5 : -14.5), 0.9]] as [(x: number) => number, number][]) for (const dialUp of [true, false]) {
-    const s = dialUp ? -1 : 1, bend = lying(ground, dialUp); let x = START.x, h = s * START.z;
-    for (let i = 0; i < LINKS; i++) {
-      const a = s * bend[i]!; if (i) expect(Math.abs(bend[i]! - bend[i - 1]!)).toBeLessThan(0.25);
-      x += Math.cos(a) * PITCH; h += Math.sin(a) * PITCH;
-      expect(h - HALF, `link ${i}`).toBeGreaterThan(ground(x) - tolerance);
+    const s = dialUp ? -1 : 1, bends = lying(ground, dialUp);
+    for (const [k, n] of LINKS.entries()) {
+      const bend = bends[k]!; let x = START.x, h = s * START.z;
+      for (let i = 0; i < n; i++) {
+        const a = s * bend[i]!; if (i) expect(Math.abs(bend[i]! - bend[i - 1]!)).toBeLessThan(0.25);
+        x += Math.cos(a) * PITCH; h += Math.sin(a) * PITCH;
+        expect(h - HALF, `link ${i}`).toBeGreaterThan(ground(x) - tolerance);
+      }
+      if (k) { expect(h - HALF - ground(x)).toBeLessThan(tolerance); continue; } // the end rests on it
+      // The clasp is stiff: nowhere in the surface, and touching it somewhere.
+      const a = s * bend[n]!, air = Array.from({ length: CLASP.long - 1 }, (_, i) => {
+        const t = i + 2, b = CLASP.bulge * (1 - (2 * t / CLASP.long - 1) ** 2), deep = dialUp ? CLASP.inner - b : CLASP.outer + b;
+        return h + Math.sin(a) * t - deep - ground(x + Math.cos(a) * t);
+      });
+      expect(Math.min(...air)).toBeGreaterThan(-0.3); expect(Math.min(...air)).toBeLessThan(0.3);
     }
-    expect(h - HALF - ground(x)).toBeLessThan(0.6); // the end rests on it
   }
 });
 

@@ -7,7 +7,7 @@ import type { Materials } from './materials';
 import { build } from './parts';
 import { dress, type Tone } from './tones';
 import { caseMiddle } from './parts/body';
-import { Bracelet, between, lying, type Bend } from './parts/bracelet';
+import { Bracelet, between, lying, type Bends } from './parts/bracelet';
 import { Ctx, type Part } from './parts/common';
 import { MAT_TOP } from './workshop';
 
@@ -38,7 +38,7 @@ export class Watch {
 
   readonly bracelet: Bracelet;
   private readonly middle: Group;
-  private lie: { dial: Bend; back: Bend } | null = null;
+  private lie: { dial: Bends; back: Bends } | null = null;
   private arriving = 1;
   private readonly x: Ctx;
 
@@ -152,11 +152,12 @@ export class Watch {
     this.root.updateMatrixWorld(true); this.ray.setFromCamera(at, camera);
     let glass: Hit | null = null;
     for (const h of this.ray.intersectObject(this.frame, true)) {
-      let o: Object3D | null = h.object, on = true, top: Object3D = h.object;
-      for (; o && o !== this.frame; o = o.parent) { on &&= o.visible; top = o; }
+      let o: Object3D | null = h.object, on = true, clasp = false, top: Object3D = h.object;
+      for (; o && o !== this.frame; o = o.parent) { on &&= o.visible; clasp ||= o === this.bracelet.clasp; top = o; }
       if (!on) continue;
       const id = top === this.middle ? 'case' : top === this.bracelet.object ? 'bracelet' : (top.name as PartId);
       if (id !== 'case' && id !== 'bracelet' && !this.parts.has(id)) continue;
+      if (clasp) { const object = this.bracelet.clasp; return { id: 'clasp', object, at: object.worldToLocal(h.point.clone()) }; }
       const hit: Hit = { id, object: top, at: top.worldToLocal(h.point.clone()) }, m = (h.object as Mesh).material;
       if ((Array.isArray(m) ? m : [m]).every((x) => x === this.M.glass || x === this.M.ghost)) { glass ??= hit; continue; }
       return hit;
