@@ -1,18 +1,10 @@
-import { AXES, DEG, LIFT_ANGLE, ROLLER_RADIUS } from './constants';
-import { dist } from './gears';
+import { DEG } from './constants';
 
 /** Swiss lever escapement kinematics. Frame: escape→pallet→balance line is "up". */
-const HALF = LIFT_ANGLE / 2;
-const D = dist(AXES.pallet, AXES.balance);
-const leverFor = (b: number) => -Math.atan2(ROLLER_RADIUS * Math.sin(b), D - ROLLER_RADIUS * Math.cos(b));
-
-/** Lever banking angle; + means the entry stone is down in the wheel. */
-export const BANK = leverFor(-HALF);
-
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const RECOIL = 0.25 / 12;
 
-/** Escape wheel progress within one beat (0..1 = 12°): recoil, impulse, drop. */
+/** Escape wheel progress within one beat (0..1 = half a tooth pitch): recoil, impulse, drop. */
 export function beatProgress(u: number) {
   if (u <= 0) return 0;
   if (u >= 1) return 1;
@@ -23,18 +15,25 @@ export function beatProgress(u: number) {
 
 export interface EscapementPose { balance: number; lever: number; beats: number }
 
-/**
- * phase: balance oscillation phase (π per beat, zero crossing at multiples of π).
- * beats: beats completed, fractional during the lift.
- */
-export function escapementPose(phase: number, amplitude: number): EscapementPose {
-  const n = Math.round(phase / Math.PI);
-  const dir = n % 2 === 0 ? 1 : -1;
-  const balance = amplitude * Math.sin(phase);
-  const progress = dir * balance;
-  const u = (progress + HALF) / LIFT_ANGLE;
-  const lever = Math.abs(balance) < HALF ? leverFor(balance) : balance > 0 ? -BANK : BANK;
-  return { balance, lever, beats: n + beatProgress(u) };
+/** `reach`: distance between the pallet and balance axes. */
+export function escapement({ liftAngle, rollerRadius: r }: { liftAngle: number; rollerRadius: number }, reach: number) {
+  const HALF = liftAngle / 2;
+  const leverFor = (b: number) => -Math.atan2(r * Math.sin(b), reach - r * Math.cos(b));
+  /** Lever banking angle; + means the entry stone is down in the wheel. */
+  const bank = leverFor(-HALF);
+  /**
+   * phase: balance oscillation phase (π per beat, zero crossing at multiples of π).
+   * beats: beats completed, fractional during the lift.
+   */
+  const pose = (phase: number, amplitude: number): EscapementPose => {
+    const n = Math.round(phase / Math.PI);
+    const dir = n % 2 === 0 ? 1 : -1;
+    const balance = amplitude * Math.sin(phase);
+    const u = (dir * balance + HALF) / liftAngle;
+    const lever = Math.abs(balance) < HALF ? leverFor(balance) : balance > 0 ? -bank : bank;
+    return { balance, lever, beats: n + beatProgress(u) };
+  };
+  return { bank, pose };
 }
 
 /** Balance amplitude for a given remaining wind (0..1). Strong when full, fading at the very end. */

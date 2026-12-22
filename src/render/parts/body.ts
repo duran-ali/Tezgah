@@ -1,49 +1,64 @@
 import { Group, Vector3 } from 'three';
-import { AXES, type Vec2 } from '../../sim/constants';
-import { circle, clip, cut, disc, rect, region, round, slot, stroke, union, type P, type Region } from '../../geo/poly';
+import type { Vec2 } from '../../sim/constants';
+import type { GearName } from '../../sim/calibre';
+import { circle, cut, disc, rect, region, round, slot, stroke, union, type P } from '../../geo/poly';
 import { extrude, lathe } from '../../geo/solid';
-import { slots, type Materials } from '../materials';
-import { DOWN, Part, Z } from './common';
+import { slots } from '../materials';
+import { CORRECTOR_PIVOT, PLATE_R } from '../layout';
+import { DOWN, Part, type Ctx } from './common';
 
-export const PLATE_R = 18.3;
-export const STEM_SLOT = union(rect(-1.95, 14.65, 1.95, 15.95), rect(-1.42, 10.9, 1.42, 14.75), rect(-0.5, 10.2, 0.5, 11));
-export const STEM_BORE = rect(-0.62, 15.9, 0.62, 20);
+/** Slot in the plate for the two pinions on the stem, and the bore for the stem itself. */
+export const stemSlot = (x: Ctx) => { const { dy, travel } = x.L.keyless, low = 0.85 - travel; return union(rect(-1.95, 14.65 + dy, 1.95, 15.95 + dy), rect(-1.42, 10.9 + dy + low, 1.42, 14.75 + dy), rect(-0.5, 10.2 + dy + low, 0.5, 11 + dy)); };
+export const stemBore = (x: Ctx) => rect(-0.62, 15.9 + x.L.keyless.dy, 0.62, 20);
 
-/** Dial-side recess that takes the keyless works. */
-const KEYLESS = union(
-  disc(...AXES.minute, 4.15), disc(...AXES.intermediate, 2.25), disc(...AXES.setting, 2.25), disc(0, 0, 2.1),
-  round([[10.6, 14.4], [6.4, 15.2], [2.6, 14.6], [2.2, 17.3], [-1.6, 17.85], [-4.6, 16.9], [-6.9, 14.9], [-6.6, 13], [-3.4, 11.6], [0, 10], [2, 7], [6.4, 6], [10.4, 8.6], [11, 11]], 1.1),
-);
-const PLATE_SCREWS: Vec2[] = [[-6.71, 14.26], [7.9, 11.3], [-11.48, -7.68], [-8.06, -12.6], [7.1, -14.3], [15.1, 3.4]];
-const HOLES: [number, number, number][] = [[14.7, 5.9, 0.9], [-16.1, -4.2, 0.9], [13.75, 8.2, 0.42], [-14.7, -6.9, 0.42], [-6.1, -14.1, 1.4], [1.2, -16.8, 0.9], [-4.4, -16.5, 0.42], [10.4, -13.4, 0.42], [16.5, 0.7, 0.42], [-13.2, -11, 0.42], [4.4, 16.5, 0.42], [11.9, 12.3, 0.42]];
-
-export function plate(M: Materials) {
-  const p = new Part('plate', M, [0, 0], DOWN, 0.5);
-  const holes = HOLES.map(([x, y, r]) => circle(x, y, r, 28));
-  const tapped = PLATE_SCREWS.map(([x, y]) => circle(x, y, 0.5, 20));
-  const jewels = ([['third', 0.62], ['fourth', 0.62], ['escape', 0.52], ['pallet', 0.52]] as const).map(([k, r]) => ({ at: AXES[k] as Vec2, r }));
+export function plate(x: Ctx) {
+  const { M, L, Z } = x, auto = !!x.c.spec.automatic;
+  const p = new Part('plate', x, [0, 0], DOWN, 0.5);
+  const holes = L.plate.holes.map(([a, b, r]) => circle(a, b, r, 28));
+  const tapped = L.plate.screws.map(([a, b]) => circle(a, b, 0.5, 20));
+  const pivots = auto ? (['great', 'escape', 'pallet'] as const) : (['third', 'fourth', 'escape', 'pallet'] as const);
+  const jewels = pivots.map((k) => ({ at: x.at(k), r: k === 'escape' || k === 'pallet' ? 0.52 : 0.62 }));
   const sinks = jewels.map((j) => circle(j.at[0], j.at[1], j.r + 0.12, 32));
-  const views = [circle(4.8, -7.5, 0.9, 32), circle(7.2, -9.55, 0.7, 28)];
-  const through = [STEM_SLOT, ...holes, ...tapped, ...views, circle(0, 0, 1.02, 36), circle(...AXES.balance, 1.3, 40), ...sinks];
+  const views = L.plate.views.map(([a, b, r]) => circle(a, b, r, 30));
+  const slot0 = stemSlot(x), bore = stemBore(x);
+  // The 2824-2's third pinion reaches through the plate to the driving wheel of the hands.
+  const reach = auto ? [circle(...x.at('third'), 1.02, 36)] : [];
+  const through = [slot0, ...holes, ...tapped, ...views, circle(0, 0, auto ? 0.62 : 1.02, 36), circle(...x.at('balance'), 1.3, 40), ...sinks, ...reach];
   const base = disc(0, 0, PLATE_R, 220);
 
   // Dial side, core and bridge side are separate layers so every recess has a true floor.
-  p.solid(cut(base, KEYLESS, ...through), Z.plateDial, Z.recess, slots(M.rhodium, M.perlage, M.polished, M.rhodium), { top: 0, bottom: 0.08 });
+  p.solid(cut(base, L.keyless.recess, ...through), Z.plateDial, Z.recess, slots(M.rhodium, M.perlage, M.polished, M.rhodium), { top: 0, bottom: 0.08 });
   p.solid(cut(base, ...through), Z.recess - 0.01, Z.floor, slots(M.perlage, M.perlage, M.polished, M.rhodium), { top: 0, bottom: 0 });
+  const well = (k: 'third' | 'fourth' | 'great', g: GearName) => disc(...x.at(k), x.pitch(g) + 0.65);
   const pockets = union(
-    disc(...AXES.barrel, 8.95), disc(...AXES.third, 4.65), disc(...AXES.fourth, 4.55), disc(...AXES.escape, 3.6),
-    region(slot([6.2, -8.5], [10, -4.2], 2.6)), disc(...AXES.balance, 6.0), disc(0, 0, 2.2),
+    disc(...x.at('barrel'), x.pitch('barrel') + 0.75), disc(...x.at('escape'), x.c.spec.escape.radius + 0.45),
+    ...(auto ? [well('great', 'greatWheel'), disc(...x.at('third'), 1.5)] : [well('third', 'thirdWheel'), well('fourth', 'fourthWheel')]),
+    region(slot(x.at('pallet') as P, x.at('balance') as P, 2.6)), disc(...x.at('balance'), L.balanceR - 0.5), disc(0, 0, 2.2),
   );
-  p.solid(cut(disc(0, 0, PLATE_R - 0.45, 220), pockets, STEM_BORE, STEM_SLOT, ...holes, ...tapped), Z.floor - 0.01, Z.plateTop, slots(M.perlage, M.perlage, M.polished, M.rhodium), { top: 0.07 });
+  p.solid(cut(disc(0, 0, PLATE_R - 0.45, 220), pockets, bore, slot0, ...holes, ...tapped), Z.floor - 0.01, Z.plateTop, slots(M.perlage, M.perlage, M.polished, M.rhodium), { top: 0.07 });
 
   for (const j of jewels) p.jewel(j.at, 0.34, 0.7, j.r + 0.12, false, 0.12);
-  p.jewel([0, 0], 0.32, 0.74, 1.02, false, 0.44);
-  shock(p, AXES.balance, 0.36, false);
+  shock(p, x.at('balance'), 0.36, false);
   // Posts for the keyless works.
   const post = (at: Vec2, r: number, z: number) => p.turn([[r, z], [r, Z.recess]], M.steelPolished, p.shaft(at));
-  post(AXES.setting, 0.68, -0.06); post(AXES.intermediate, 0.68, -0.06); post(AXES.minute, 0.24, -0.46); post(AXES.yoke, 0.5, 0.0); post(AXES.settingLever, 0.42, 0.02);
+  post(x.at('yoke'), 0.5, 0.0); post(x.at('settingLever'), 0.42, 0.02);
+  if (!auto) {
+    p.jewel([0, 0], 0.32, 0.74, 1.02, false, 0.44);
+    post(x.at('setting'), 0.68, -0.06); post(x.at('minute'), 0.24, -0.46);
+    if (x.c.spec.axes.intermediate) post(x.at('intermediate'), 0.68, -0.06);
+    return p;
+  }
+  // Fixed tube that carries the hands' wheels; the seconds arbor turns inside it.
+  p.mesh(lathe([[0.27, -1.5], [0.42, -1.5], [0.42, 0.3], [0.64, 0.3], [0.64, 0.75], [0.27, 0.75], [0.27, -1.5]], 40), M.giltPolished);
+  p.jewel(x.at('third'), -0.5, -0.34, 0.5, false, 0.1);
+  p.solid(cut(disc(...x.at('third'), 0.95, 40), circle(...x.at('third'), 0.48, 30), circle(0, 0, 4.72, 90)), -0.5, -0.34, slots(M.rhodium), { top: 0, bottom: 0.04 });
+  post(x.at('minute'), 0.24, -0.8); post(x.at('corrector'), 0.22, -1.06); post(x.at('dateWheel'), 0.5, -1.12); post(CORRECTOR_PIVOT, 0.36, -0.1);
+  // Seat of the date ring around the rim.
+  p.solid(cut(disc(0, 0, 18.25, 220), circle(0, 0, 12.35, 180), L.keyless.recess, ...holes), DATE_SEAT, Z.plateDial + 0.01, slots(M.rhodium, M.perlage, M.polished, M.rhodium), { top: 0, bottom: 0.06 });
   return p;
 }
+/** Dial-side surface the date ring slides on (2824-2). */
+export const DATE_SEAT = -0.94;
 
 /** Incabloc-style shock setting: gilt ring, cap jewel and lyre spring. */
 export function shock(p: Part, at: Vec2, z: number, up: boolean, r = 1.3) {
@@ -75,22 +90,17 @@ export function smoothStrip(pts: P[], w: number | ((t: number) => number), n = 8
   return stroke(out, w);
 }
 
-/** Outline of a bridge: a rounded polygon trimmed by the movement's edge. */
-export const bridgeOutline = (pts: P[], r: number | number[] = 0.5): Region => clip(round(pts, r), circle(0, 0, PLATE_R - 0.5, 220));
-
-export const BARREL_BRIDGE = bridgeOutline([[10.35, 22], [-22, 22], [-22, -9.65], [-10.2, -9.65], [-4, -2.62], [1.1, -2.62], [10.35, 5.45]], 0.55);
-export const TRAIN_BRIDGE = bridgeOutline([[-3.72, -3.55], [-20, -22], [16, -22], [12.2, -12.95], [5.65, -9.5], [0.25, -3.55]], 0.5);
-
 /** The empty case the user starts with. Not a numbered part. */
-export function caseMiddle(M: Materials) {
-  const p = new Part('plate', M, [0, 0]);
+export function caseMiddle(x: Ctx) {
+  const { M, Z } = x, f = Z.front, k = Z.back;
+  const p = new Part('plate', x, [0, 0]);
   p.object.name = 'case';
   const R = 21.3;
-  const wall: P[] = [[18.45, -1.95], [20.5, -1.95], [21.05, -1.75], [R, -1.2], [R, 3.5], [21.05, 4.05], [20.4, 4.3], [18.45, 4.3], [18.45, -1.95]];
+  const wall: P[] = [[18.45, -1.95 + f], [20.5, -1.95 + f], [21.05, -1.75 + f], [R, -1.2 + f], [R, 3.5 + k], [21.05, 4.05 + k], [20.4, 4.3 + k], [18.45, 4.3 + k], [18.45, -1.95 + f]];
   p.mesh(lathe(wall, 200, 0.35), slots(M.casePolished, M.casePolished, M.casePolished, M.caseBrushed));
   // Lugs: side profile curving down to the wrist, given a width.
-  const prof = round([[15.5, 3.9], [15.5, -1.35], [19.6, -1.55], [23.2, -0.6], [25.6, 1.8], [26.3, 5.2], [25.1, 5.75], [23.4, 4.6], [21, 4.15]], [0.2, 0.2, 1.5, 3, 2.4, 0.5, 0.5, 1.5, 1]);
-  const lug = cut(prof, rect(10, -3, 15.1, 8));
+  const prof = round([[15.5, 3.9 + k * 0.8], [15.5, -1.35 + f * 0.8], [19.6, -1.55 + f * 0.8], [23.2, -0.6], [25.6, 1.8], [26.3, 5.2], [25.1, 5.75], [23.4, 4.6 + k * 0.4], [21, 4.15 + k * 0.8]], [0.2, 0.2, 1.5, 3, 2.4, 0.5, 0.5, 1.5, 1]);
+  const lug = cut(prof, rect(10, -5, 15.1, 9));
   for (const sx of [1, -1]) for (const y of [-12.4, 12.4]) {
     const g = new Group();
     // (x, z) profile extruded along y.

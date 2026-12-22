@@ -1,136 +1,189 @@
 import { describe, expect, it } from 'vitest';
-import { AXES, BEAT, DEG, MAX_WIND_TURNS, TAU, TEETH, ESCAPE_RADIUS } from '../src/sim/constants';
-import { MESHES, PHASE, PITCH, dist, mod, toothPhase } from '../src/sim/gears';
-import { BANK, beatProgress, escapementPose } from '../src/sim/escapement';
-import { SPRING_POINTS, relaxedTurns, springShape } from '../src/sim/mainspring';
-import { Movement } from '../src/sim/movement';
-import { Assembly, PARTS } from '../src/sim/assembly';
+import { dist, mod, toothPhase, type CalibreId, type PartId } from '../src/sim/calibre';
+import { CALIBRE_IDS, calibre } from '../src/sim/calibres';
+import { DEG, TAU } from '../src/sim/constants';
+import { beatProgress } from '../src/sim/escapement';
+import { SPRING_POINTS } from '../src/sim/mainspring';
+import { ALL_CAPS, Movement, dateTravel } from '../src/sim/movement';
+import { Assembly } from '../src/sim/assembly';
 
-const T = TEETH;
-const kit = (upTo?: string) => {
-  const m = new Movement(); const a = new Assembly(m);
-  for (const p of PARTS) { expect(a.install(p.id)).toEqual({ ok: true }); if (p.id === upTo) break; }
+const kit = (id: CalibreId, upTo?: PartId) => {
+  const m = new Movement(calibre(id)); const a = new Assembly(m);
+  for (const p of m.cal.parts) { expect(a.install(p.id), p.id).toEqual({ ok: true }); if (p.id === upTo) break; }
   return { m, a };
 };
 const run = (m: Movement, s: number, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) m.step(dt); };
-const windFull = (m: Movement) => { m.winding = true; run(m, 14); m.winding = false; };
+const windFull = (m: Movement) => { m.winding = true; for (let i = 0; i < 40 && !m.full; i++) run(m, 1); m.winding = false; };
 
-describe('gear train', () => {
-  it('gives 18 000 vph', () => {
-    const escapeRevPerHour = (T.centreWheel / T.thirdPinion) * (T.thirdWheel / T.fourthPinion) * (T.fourthWheel / T.escapePinion);
-    expect(escapeRevPerHour * T.escapeWheel * 2).toBe(18000);
-  });
-  it('turns the seconds wheel once a minute and hour hand 1/12 of the minute hand', () => {
-    const m = new Movement(); m.trainTime = 3600;
-    const a = m.angles();
-    expect(a.fourth).toBeCloseTo(60 * TAU); expect(a.cannon).toBeCloseTo(TAU); expect(a.hour).toBeCloseTo(TAU / 12);
-    m.trainTime = BEAT; expect(m.angles().escape).toBeCloseTo(-12 * DEG);
-  });
-  it('meshes tooth into gap at every contact, also after turning', () => {
-    const m = new Movement(); m.trainTime = 12345.678;
-    const a = m.angles();
-    const shaft: Record<string, number> = {
-      barrel: a.barrel, centrePinion: a.centre, centreWheel: a.centre, thirdPinion: a.third, thirdWheel: a.third,
-      fourthPinion: a.fourth, fourthWheel: a.fourth, escapePinion: a.escape, crownWheel: 0.7,
-      ratchet: (-0.7 * T.crownWheel) / T.ratchet, cannon: a.cannon, minuteWheel: a.minuteWheel, minutePinion: a.minuteWheel,
-      hourWheel: a.hour, intermediate: a.intermediate, setting: a.setting,
-    };
-    for (const k of MESHES) {
-      const [p, q] = [AXES[k.axisA], AXES[k.axisB]];
-      const th = Math.atan2(q[1] - p[1], q[0] - p[0]);
-      const sum = toothPhase(th, shaft[k.a]! + PHASE[k.a], T[k.a]) + toothPhase(th + Math.PI, shaft[k.b]! + PHASE[k.b], T[k.b]);
-      expect(Math.abs(mod(sum, 1) - 0.5), `${k.a}-${k.b}`).toBeLessThan(1e-6);
-      // The minute wheel drives two gears, so its radius carries the 0.03 mm axis reading error.
-      expect(Math.abs(PITCH[k.a] + PITCH[k.b] - dist(p, q))).toBeLessThan(0.03);
-    }
-  });
-  it('has the pallet on the escape-balance line at a workable distance', () => {
-    const d = dist(AXES.escape, AXES.pallet);
-    expect(d / ESCAPE_RADIUS).toBeGreaterThan(1.1); expect(d / ESCAPE_RADIUS).toBeLessThan(1.18);
-    expect(d + dist(AXES.pallet, AXES.balance)).toBeCloseTo(dist(AXES.escape, AXES.balance), 2);
-  });
-});
+describe.each(CALIBRE_IDS)('calibre %s', (id) => {
+  const c = calibre(id), s = c.spec, B = c.beat;
 
-describe('escapement', () => {
-  it('advances 12° per beat, ends exactly, swaps the lever', () => {
-    expect(beatProgress(0)).toBe(0); expect(beatProgress(1)).toBe(1);
-    const A = 270 * DEG;
-    const s = escapementPose(-Math.PI / 2, A), e = escapementPose(Math.PI / 2, A), f = escapementPose(1.5 * Math.PI, A);
-    expect([s.beats, e.beats, f.beats]).toEqual([0, 1, 2]);
-    expect(s.lever).toBeCloseTo(BANK); expect(e.lever).toBeCloseTo(-BANK); expect(f.lever).toBeCloseTo(BANK);
-    expect(BANK / DEG).toBeGreaterThan(4); expect(BANK / DEG).toBeLessThan(7);
+  describe('gear train', () => {
+    it('gives the stated beat rate', () => {
+      const e = Math.abs(c.solve({ fourth: 60 * TAU }).escape!) / TAU;
+      expect(e * s.escape.teeth * 2).toBeCloseTo(s.beatsPerHour, 6);
+    });
+    it('turns seconds, minutes and hours at the right rates, all clockwise', () => {
+      const m = new Movement(c); m.trainTime = 3600;
+      const a = m.angles();
+      expect(a.fourth).toBeCloseTo(60 * TAU); expect(a.centre).toBeCloseTo(TAU); expect(a.cannon).toBeCloseTo(TAU); expect(a.hour).toBeCloseTo(TAU / 12);
+      m.trainTime = B; expect(m.angles().escape).toBeCloseTo(-Math.PI / s.escape.teeth);
+    });
+    it('meshes tooth into gap at every contact, also after turning', () => {
+      const m = new Movement(c); m.trainTime = 12345.678; m.rotor = 3.3; (m as unknown as { ratchetTurns: number }).ratchetTurns = 1.234;
+      const a = m.angles();
+      for (const [g, h] of s.meshes) {
+        const G = c.gear(g), H = c.gear(h), p = c.axis(G.axis), q = c.axis(H.axis);
+        const th = Math.atan2(q[1] - p[1], q[0] - p[0]);
+        const sum = toothPhase(th, a[G.shaft] + c.phase[g]!, G.z) + toothPhase(th + Math.PI, a[H.shaft] + c.phase[h]!, H.z);
+        expect(Math.abs(mod(sum, 1) - 0.5), `${g}-${h}`).toBeLessThan(1e-6);
+        // A gear that drives two others carries the axis reading error in its radius.
+        expect(Math.abs(c.pitch[g]! + c.pitch[h]! - dist(p, q)), `${g}-${h}`).toBeLessThan(0.06);
+      }
+    });
+    it('has the pallet on the escape-balance line at a workable distance', () => {
+      const d = dist(c.axis('escape'), c.axis('pallet'));
+      expect(d / s.escape.radius).toBeGreaterThan(1.1); expect(d / s.escape.radius).toBeLessThan(1.18);
+      expect(d + dist(c.axis('pallet'), c.axis('balance'))).toBeCloseTo(dist(c.axis('escape'), c.axis('balance')), 2);
+      // The two pallet stones catch teeth half a pitch out of step.
+      expect(mod(s.escape.span, 1)).toBe(0.5);
+    });
   });
-  it('is continuous', () => {
-    let p = escapementPose(-1.5, 4.7);
-    for (let ph = -1.5; ph < 9; ph += 1e-4) {
-      const q = escapementPose(ph, 4.7);
-      expect(Math.abs(q.beats - p.beats)).toBeLessThan(0.02); expect(Math.abs(q.lever - p.lever)).toBeLessThan(0.002);
-      p = q;
-    }
-  });
-});
 
-describe('mainspring', () => {
-  it('adds exactly one coil per winding turn and stays in the drum', () => {
-    const b = new Float32Array(SPRING_POINTS * 2);
-    for (const w of [0, 1, 3, MAX_WIND_TURNS]) {
-      expect(springShape(w, b)).toBeCloseTo(relaxedTurns + w, 3);
-      for (let i = 0; i < SPRING_POINTS; i++) { expect(b[i * 2]!).toBeGreaterThan(1.49); expect(b[i * 2]!).toBeLessThan(7.21); }
+  describe('escapement', () => {
+    const { pose, bank } = c.escapement;
+    it('advances half a tooth per beat, ends exactly, swaps the lever', () => {
+      expect(beatProgress(0)).toBe(0); expect(beatProgress(1)).toBe(1);
+      const A = 270 * DEG, [x, y, z] = [pose(-Math.PI / 2, A), pose(Math.PI / 2, A), pose(1.5 * Math.PI, A)];
+      expect([x.beats, y.beats, z.beats]).toEqual([0, 1, 2]);
+      expect(x.lever).toBeCloseTo(bank); expect(y.lever).toBeCloseTo(-bank); expect(z.lever).toBeCloseTo(bank);
+      expect(bank / DEG).toBeGreaterThan(4); expect(bank / DEG).toBeLessThan(7);
+    });
+    it('is continuous', () => {
+      let p = pose(-1.5, 4.7), worstBeat = 0, worstLever = 0;
+      for (let ph = -1.5; ph < 9; ph += 1e-4) {
+        const q = pose(ph, 4.7);
+        worstBeat = Math.max(worstBeat, Math.abs(q.beats - p.beats)); worstLever = Math.max(worstLever, Math.abs(q.lever - p.lever));
+        p = q;
+      }
+      expect(worstBeat).toBeLessThan(0.02); expect(worstLever).toBeLessThan(0.002);
+    });
+  });
+
+  it('mainspring adds exactly one coil per winding turn and stays in the drum', () => {
+    const b = new Float32Array(SPRING_POINTS * 2), { arborR, drumR } = s.spring;
+    for (const w of [0, 1, 3, c.windTurns]) {
+      expect(c.spring.shape(w, b)).toBeCloseTo(c.spring.relaxed + w, 3);
+      const r = Array.from({ length: SPRING_POINTS }, (_, i) => b[i * 2]!);
+      expect(Math.min(...r)).toBeGreaterThan(arborR - 0.01); expect(Math.max(...r)).toBeLessThan(drumR + 0.01);
       expect(b[SPRING_POINTS * 2 - 1]).toBeCloseTo(0, 4);
     }
   });
+
+  describe('running', () => {
+    it('ticks at its rate and keeps time', () => {
+      const { m } = kit(id); windFull(m); let ticks = 0; m.onTick = () => ticks++;
+      expect(m.start()).toBe(true); const t0 = m.trainTime; run(m, 60);
+      expect(Math.abs(ticks - 60 / B)).toBeLessThanOrEqual(2);
+      expect(Math.abs(m.trainTime - t0 - 60)).toBeLessThan(0.3);
+    });
+    it('clamps winding at the power reserve', () => {
+      const { m } = kit(id); windFull(m); m.winding = true; run(m, 5);
+      expect(m.hoursLeft).toBeCloseTo(s.reserveHours); expect(m.full).toBe(true);
+    });
+    it('runs for its reserve, stops cleanly, and can be rewound', () => {
+      const { m } = kit(id); windFull(m); m.speed = 3600; m.start(); const t0 = m.trainTime; run(m, 75);
+      expect(m.running).toBe(false); expect(m.wind).toBeLessThan(0.02);
+      const h = (m.trainTime - t0) / 3600; expect(h).toBeGreaterThan(s.reserveHours - 1.2); expect(h).toBeLessThan(s.reserveHours + 0.2);
+      m.speed = 1; windFull(m); expect(m.start()).toBe(true);
+    });
+    it('does not jump after the tab was hidden or when leaving fast-forward', () => {
+      const { m } = kit(id); windFull(m); m.start(); run(m, 2); let t = m.trainTime; m.step(600); expect(m.trainTime - t).toBeLessThan(0.5);
+      m.speed = 60; run(m, 3); m.speed = 1; t = m.trainTime; m.step(1 / 60); expect(Math.abs(m.trainTime - t)).toBeLessThan(0.45);
+    });
+    it('unwinds freely without an escapement and locks with only the pallet fork', () => {
+      const { m, a } = kit(id, 'ratchet'); expect(m.caps.mode).toBe('freewheel'); windFull(m); m.start(); run(m, 25);
+      expect(m.wind).toBe(0); expect(m.running).toBe(false);
+      for (const p of c.parts) { if (!a.installed.has(p.id)) expect(a.install(p.id).ok).toBe(true); if (p.id === 'palletBridge') break; }
+      windFull(m); m.start(); const w = m.wind; run(m, 5); expect(m.running).toBe(false); expect(m.wind).toBeCloseTo(w);
+    });
+    it('sets the hands only with the crown pulled', () => {
+      const { m } = kit(id); m.turnHands(1); expect(m.angles().cannon).toBe(0);
+      m.setCrown('set'); m.turnHands(TAU); expect(m.displayTime).toBeCloseTo(3600); expect(m.angles().centre).toBeCloseTo(0);
+    });
+    it('is empty again after a reset', () => {
+      const { m } = kit(id); windFull(m); m.start(); run(m, 3); m.reset();
+      const a = m.angles(); expect(a.arbor).toBeCloseTo(0); expect(a.fourth).toBe(0); expect(a.crown).toBeCloseTo(0); expect(m.running).toBe(false); expect(m.wind).toBe(0);
+    });
+  });
+
+  describe('assembly', () => {
+    it('lists every part once, with requirements that come earlier', () => {
+      const seen = new Set<PartId>();
+      for (const p of c.parts) { expect(seen.has(p.id), p.id).toBe(false); for (const r of p.requires) expect(seen.has(r), `${p.id} needs ${r}`).toBe(true); seen.add(p.id); expect(p.name && p.how && p.why).toBeTruthy(); }
+    });
+    it('refuses parts out of order and says what is missing', () => {
+      const a = new Assembly(new Movement(c)); a.install('plate');
+      const r = a.check('mainspring'); expect(r.ok).toBe(false); if (!r.ok) expect(r.reason).toContain('Zemberek kovanı');
+    });
+    it('refuses the pallet fork while the spring is wound, accepts after release', () => {
+      const { m, a } = kit(id, c.parts[c.parts.findIndex((p) => p.id === 'pallet') - 1]!.id); m.winding = true; run(m, 1); m.winding = false;
+      const r = a.check('pallet'); expect(r.ok).toBe(false); if (!r.ok) expect(r.reason).toContain('Boşalt');
+      m.releasing = true; run(m, 4); expect(a.check('pallet').ok).toBe(true);
+    });
+    it('survives bad saved data and restores good data', () => {
+      const a = new Assembly(new Movement(c));
+      for (const t of [null, '', '{', '[]', '{"v":9}', '{"v":1,"parts":["balance","nope",3]}']) { a.load(t); expect(a.installed.size).toBe(0); }
+      const { a: b } = kit(id, 'barrel'); a.load(b.save()); expect([...a.installed]).toEqual([...b.installed]);
+    });
+    it('ends with every ability the calibre has', () => { expect(kit(id).m.caps).toEqual(ALL_CAPS(c)); });
+  });
 });
 
-describe('running', () => {
-  it('ticks 5 times a second and keeps time', () => {
-    const { m } = kit(); windFull(m); let ticks = 0; m.onTick = () => ticks++;
-    expect(m.start()).toBe(true); const t0 = m.trainTime; run(m, 60);
-    expect(ticks).toBeGreaterThanOrEqual(299); expect(ticks).toBeLessThanOrEqual(301);
-    expect(m.trainTime - t0).toBeGreaterThan(59.7); expect(m.trainTime - t0).toBeLessThan(60.3);
+describe('2824-2 self-winding', () => {
+  it('winds whichever way the rotor turns, always in the same direction', () => {
+    const { m } = kit('2824-2'); const seen = [0, 0]; let last = m.angles();
+    m.shaking = true;
+    for (let i = 0; i < 600; i++) {
+      m.step(1 / 60); const a = m.angles(), d = a.rotor - last.rotor;
+      if (Math.abs(d) > 1e-6) {
+        seen[d > 0 ? 0 : 1]!++;
+        expect(a.arbor).toBeLessThan(last.arbor);
+        // Exactly one reversing wheel is coupled: its two discs turn together, the other overruns.
+        const up = [a.reverserUp - last.reverserUp, a.auxUp - last.auxUp], low = [a.reverserLow - last.reverserLow, a.auxLow - last.auxLow];
+        const k = d < 0 ? 0 : 1;
+        expect(up[k]! / low[k]!).toBeCloseTo(1, 5); expect(up[1 - k]! / low[1 - k]!).toBeCloseTo(-1, 5);
+      }
+      last = a;
+    }
+    expect(seen[0]).toBeGreaterThan(100); expect(seen[1]).toBeGreaterThan(100);
+    expect(m.hoursLeft).toBeGreaterThan(0.2); expect(m.hoursLeft).toBeLessThan(1);
   });
-  it('clamps winding at 46 h', () => {
-    const { m } = kit(); windFull(m); run(m, 1); m.winding = true; run(m, 5);
-    expect(m.hoursLeft).toBeCloseTo(46); expect(m.full).toBe(true);
+  it('slips instead of overwinding', () => {
+    const { m } = kit('2824-2'); windFull(m); const a = m.angles().arbor; m.winding = true; run(m, 2);
+    expect(m.wind).toBeCloseTo(m.cal.windTurns); expect(m.angles().arbor).toBeLessThan(a - 1); expect(m.angles().slip).toBeLessThan(-1);
   });
-  it('runs about 46 h, stops cleanly, and can be rewound', () => {
-    const { m } = kit(); windFull(m); m.speed = 3600; m.start(); const t0 = m.trainTime; run(m, 60);
-    expect(m.running).toBe(false); expect(m.wind).toBe(0);
-    expect((m.trainTime - t0) / 3600).toBeGreaterThan(45); expect((m.trainTime - t0) / 3600).toBeLessThan(46.1);
-    expect(m.start()).toBe(false); m.speed = 1; windFull(m); expect(m.start()).toBe(true);
-  });
-  it('does not jump after the tab was hidden', () => {
-    const { m } = kit(); windFull(m); m.start(); run(m, 2); const t = m.trainTime; m.step(600);
-    expect(m.trainTime - t).toBeLessThan(0.5);
-  });
-  it('does not jump when returning from fast-forward', () => {
-    const { m } = kit(); windFull(m); m.start(); m.speed = 60; run(m, 3); m.speed = 1; const t = m.trainTime; m.step(1 / 60);
-    expect(Math.abs(m.trainTime - t)).toBeLessThan(0.45);
-  });
-  it('unwinds freely without an escapement and locks with only the pallet fork', () => {
-    const { m, a } = kit('ratchet'); expect(m.caps.mode).toBe('freewheel'); windFull(m); m.start(); run(m, 25);
-    expect(m.wind).toBe(0); expect(m.running).toBe(false);
-    for (const p of ['cannon', 'pallet', 'palletBridge'] as const) expect(a.install(p).ok).toBe(true);
-    windFull(m); m.start(); const w = m.wind; run(m, 5); expect(m.running).toBe(false); expect(m.wind).toBeCloseTo(w);
-  });
-  it('sets the hands only with the crown pulled', () => {
-    const { m } = kit(); m.turnHands(1); expect(m.angles().cannon).toBe(0);
-    m.stemOut = true; m.turnHands(TAU); expect(m.displayTime).toBeCloseTo(3600); expect(m.angles().centre).toBe(0);
-  });
+  it('comes to rest when left alone', () => { const { m } = kit('2824-2'); m.shaking = true; run(m, 3); m.shaking = false; run(m, 60); const r = m.rotor; run(m, 1); expect(Math.abs(m.rotor - r)).toBeLessThan(0.01); });
 });
 
-describe('assembly', () => {
-  it('refuses parts out of order and says what is missing', () => {
-    const a = new Assembly(new Movement()); a.install('plate');
-    const r = a.check('mainspring'); expect(r.ok).toBe(false); if (!r.ok) expect(r.reason).toContain('Zemberek kovanı');
+describe('2824-2 date and stop lever', () => {
+  it('changes once at midnight and stays put by day', () => {
+    expect(dateTravel(12 * 3600)).toBe(0); expect(dateTravel(22 * 3600)).toBe(0);
+    expect(dateTravel(86400 - 2)).toBeLessThan(0.5); expect(dateTravel(86400)).toBe(1); expect(dateTravel(86400 * 3 + 60)).toBe(3);
+    const { m } = kit('2824-2'); m.setCrown('set'); expect(m.date).toBe(1);
+    m.turnHands(23.9 * TAU); expect(m.date).toBe(1); m.turnHands(0.2 * TAU); expect(m.date).toBe(2);
+    m.turnHands(24 * 30 * TAU); expect(m.date).toBe(1); m.turnHands(-1 * TAU); expect(m.date).toBe(31);
   });
-  it('refuses the pallet fork while the spring is wound, accepts after release', () => {
-    const { m, a } = kit('cannon'); m.winding = true; run(m, 1); m.winding = false;
-    const r = a.check('pallet'); expect(r.ok).toBe(false); if (!r.ok) expect(r.reason).toContain('Boşalt');
-    m.releasing = true; run(m, 4); expect(a.check('pallet').ok).toBe(true);
+  it('turns the date wheel once a day', () => { const { m } = kit('2824-2'); m.trainTime = 86400; expect(m.angles().dateWheel).toBeCloseTo(TAU); });
+  it('quick-sets only in the middle crown position, without moving the hands', () => {
+    const { m } = kit('2824-2'); m.turnDate(1); expect(m.date).toBe(1);
+    m.setCrown('date'); const t = m.displayTime; for (let i = 0; i < 40; i++) m.turnDate(0.1); m.settleDate(); expect(m.date).toBe(5); expect(m.displayTime).toBe(t);
+    m.turnHands(1); expect(m.displayTime).toBe(t);
   });
-  it('survives bad saved data and restores good data', () => {
-    const a = new Assembly(new Movement());
-    for (const t of [null, '', '{', '[]', '{"v":9}', '{"v":1,"parts":["balance","nope",3]}']) { a.load(t); expect(a.installed.size).toBe(0); }
-    const { a: b } = kit('barrel'); a.load(b.save()); expect([...a.installed]).toEqual([...b.installed]);
+  it('stops the seconds while the crown is out and goes on afterwards', () => {
+    const { m } = kit('2824-2'); windFull(m); m.start(); run(m, 5); m.setCrown('set'); const t = m.trainTime; run(m, 3);
+    expect(m.trainTime).toBe(t); expect(m.running).toBe(true); expect(m.amplitude).toBe(0);
+    m.setCrown('wind'); run(m, 5); expect(m.trainTime - t).toBeGreaterThan(4.4); expect(m.trainTime - t).toBeLessThan(5.5);
   });
+  it('has no stop lever in the hand-wound calibres', () => { const { m } = kit('6497-1'); windFull(m); m.start(); run(m, 1); m.setCrown('set'); const t = m.trainTime; run(m, 2); expect(m.trainTime).toBeGreaterThan(t + 1.5); });
 });

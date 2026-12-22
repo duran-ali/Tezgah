@@ -1,8 +1,9 @@
 /** Development page: poses the watch for screenshots. Not part of the build. */
 import { Vector3 } from 'three';
 import '@fontsource-variable/archivo';
-import { PARTS, type PartId } from './sim/assembly';
-import { Movement } from './sim/movement';
+import type { CalibreId, PartId } from './sim/calibre';
+import { calibre } from './sim/calibres';
+import { ALL_CAPS, Movement } from './sim/movement';
 import { createMaterials } from './render/materials';
 import { Stage } from './render/stage';
 import { Watch } from './render/watch';
@@ -10,18 +11,19 @@ import { workshop } from './render/workshop';
 
 await document.fonts.load('600 20px "Archivo Variable"');
 const stage = new Stage(document.getElementById('s')!);
-const M = createMaterials(), watch = new Watch(M), m = new Movement();
+const cal = calibre((new URLSearchParams(location.search).get('c') ?? '6497-1') as CalibreId), PARTS = cal.parts;
+const M = createMaterials(), watch = new Watch(M, cal), m = new Movement(cal);
 stage.scene.add(workshop(M), watch.root);
 for (const p of PARTS) watch.build(p.id);
 watch.attach();
-m.caps = { canWind: true, canSet: true, mode: 'ticking', motionWorks: true };
+m.caps = ALL_CAPS(cal);
 Object.assign(window, {
   lab: {
     m, watch, stage,
-    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number }) {
+    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number; time?: number; crown?: 'wind' | 'date' | 'set'; rotor?: number; only?: PartId[] }) {
       watch.clear();
-      for (const p of PARTS) { if (!o.hide?.includes(p.id)) watch.show(p.id); if (p.id === o.upTo) break; }
-      m.wind = o.wind ?? 0;
+      for (const p of PARTS) { if (!o.hide?.includes(p.id) && (!o.only || o.only.includes(p.id))) watch.show(p.id); if (p.id === o.upTo) break; }
+      m.reset(); m.wind = o.wind ?? 0; m.trainTime = o.time ?? 0; m.rotor = o.rotor ?? 0; m.crown = o.crown ?? 'wind';
       if (o.run) { m.start(); for (let t = 0; t < o.run; t += 1 / 240) m.step(1 / 240); }
       if (o.phase != null) { Object.assign(m, { phase: o.phase, amplitude: 4.7, trainTime: 0 }); m.running = true; m.wind = 5; m.speed = 0; m.step(0.0001); m.running = false; m.amplitude = 4.7; m.speed = 1; }
       watch.setGlass(!!o.glass);

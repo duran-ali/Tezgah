@@ -4,31 +4,32 @@ import { createMaterials } from '../render/materials';
 import { Stage } from '../render/stage';
 import { Watch } from '../render/watch';
 import { workshop } from '../render/workshop';
-import { Assembly, PART, PARTS, type Part, type PartId } from '../sim/assembly';
+import { Assembly } from '../sim/assembly';
+import { mod, type Calibre, type CalibreId, type CrownPosition, type Part, type PartId } from '../sim/calibre';
+import { CALIBRE_IDS, calibre, spec } from '../sim/calibres';
 import { TAU } from '../sim/constants';
-import { mod } from '../sim/gears';
-import { Movement } from '../sim/movement';
+import { ALL_CAPS, Movement } from '../sim/movement';
 import { el, hold } from './dom';
 
-const KEY = 'saat-atolyesi';
+// The first version had one calibre and one key; that progress stays valid.
+const keyOf = (id: CalibreId) => (id === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${id}`);
+const LAST = 'saat-atolyesi:son';
 const store = {
-  get() { try { return localStorage.getItem(KEY); } catch { return null; } },
-  set(v: string) { try { localStorage.setItem(KEY, v); } catch { /* private mode: progress is just not kept */ } },
+  get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* private mode: progress is just not kept */ } },
 };
-
-/** Moments where the watch gains a new ability; the guide pauses there. */
-const MILESTONES: Partial<Record<PartId, { title: string; how: string; why: string }>> = {
-  ratchet: { title: 'Zemberek artık kurulabilir', how: '“Kur” düğmesine basılı tut ve tepenin çarkları nasıl çevirdiğini izle. Sonra “Çalıştır”a bas.', why: 'Henüz eşapman yok. Çarkları tutan bir şey olmadığı için bütün güç birkaç saniyede boşalacak. Bir saatin neden eşapmana ihtiyaç duyduğunu en iyi bu gösterir.' },
-  palletBridge: { title: 'Çarklar artık kilitleniyor', how: 'Biraz kur, sonra “Çalıştır”ı dene. Devam etmeden önce “Boşalt” ile zembereği gevşet.', why: 'Palet taşlarından biri kaçış çarkının dişini yakalar ve bırakmaz. Onu düzenli aralıklarla açacak parça balanstır.' },
-  balanceBridge: { title: 'Saat yaşıyor', how: 'Zembereği kur ve “Çalıştır”a bas. “Ağır çekim” ile palet çatalının her vuruşta ne yaptığını görebilirsin.', why: 'Balans saniyede 5 kez vurur. Her vuruşta kaçış çarkı 12° ilerler, bu hareket çarklardan geçip saniyeye, dakikaya ve saate dönüşür.' },
-};
+const CROWN: Record<CrownPosition, string> = { wind: 'Tepe içeride', date: 'Tarih kademesi', set: 'Saat ayarı' };
+const number = (n: number) => n.toLocaleString('tr-TR');
 
 export class App {
   private stage!: Stage;
   private watch!: Watch;
-  private readonly movement = new Movement();
-  private readonly demo = new Movement();
-  private readonly assembly = new Assembly(this.movement);
+  private M!: ReturnType<typeof createMaterials>;
+  private cal!: Calibre;
+  private movement!: Movement;
+  private demo!: Movement;
+  private assembly!: Assembly;
+  private switching = false;
   private readonly sound = new Sound();
   private inMenu = true;
   private milestone: PartId | null = null;
@@ -37,6 +38,7 @@ export class App {
   private glass = false;
   private setTarget: number | null = null;
   private setDir = 0;
+  private dateTarget: number | null = null;
   private drag: { id: PartId; card: HTMLElement; startX: number; startY: number; live: boolean; snapped: boolean; over: boolean; pointer: number } | null = null;
   private marker!: Mesh;
   private readonly cards = new Map<PartId, HTMLElement>();
@@ -48,15 +50,18 @@ export class App {
   private readonly stageBox = el('main.stage');
   private readonly guide = el('div', { style: 'display:contents' });
   private readonly count = el('span.count');
-  private readonly progress = el('progress', { max: PARTS.length, value: 0, 'aria-label': 'Montaj ilerlemesi' });
+  private readonly progress = el('progress', { max: 1, value: 0, 'aria-label': 'Montaj ilerlemesi' });
   private readonly menu = el('div.menu');
   private readonly stateText = el('p.state', { role: 'status' });
   private readonly windBar = el('i');
-  private readonly dd = { wind: el('dd'), beat: el('dd'), amp: el('dd'), time: el('dd') };
+  private readonly dd = { wind: el('dd'), beat: el('dd'), amp: el('dd'), time: el('dd'), date: el('dd') };
+  private readonly dateLabel = el('dt', {}, 'Tarih');
+  private readonly title = el('span.model');
   private readonly meters = el('section.meters', { 'aria-label': 'Mekanizma durumu' });
-  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'crown' | 'back' | 'fwd' | 'now', HTMLButtonElement>;
+  private b!: Record<'flip' | 'glass' | 'sound' | 'wind' | 'run' | 'release' | 'shake' | 'date' | 'today' | 'back' | 'fwd' | 'now', HTMLButtonElement>;
   private tools!: HTMLElement;
-  private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement;
+  private rowRun!: HTMLElement; private rowSet!: HTMLElement; private rowSpeed!: HTMLElement; private rowDate!: HTMLElement; private rowCrown!: HTMLElement;
+  private crownButtons = new Map<CrownPosition, HTMLButtonElement>();
   private speedButtons: HTMLButtonElement[] = [];
 
   constructor(private readonly root: HTMLElement) {}
@@ -74,35 +79,48 @@ export class App {
       load.replaceChildren(el('p', {}, 'Tarayıcın 3B görüntüyü (WebGL) açamadı. Donanım hızlandırmayı açıp sayfayı yenile ya da başka bir tarayıcı dene.'));
       return;
     }
-    const M = createMaterials();
-    this.watch = new Watch(M);
-    this.stage.scene.add(workshop(M), this.watch.root);
-    for (const [i, p] of PARTS.entries()) {
-      const model = this.watch.build(p.id);
+    this.M = createMaterials();
+    this.stage.scene.add(workshop(this.M));
+    this.marker = new Mesh(new RingGeometry(1, 1.3), new MeshBasicMaterial({ color: 0x2fb6ea, transparent: true, depthTest: false, side: 2 }));
+    this.marker.renderOrder = 10; this.marker.visible = false;
+    const last = store.get(LAST) as CalibreId;
+    await this.open(CALIBRE_IDS.includes(last) ? last : CALIBRE_IDS[0]!, (k) => { bar.style.transform = `scaleX(${k})`; });
+    this.showMenu(); this.watch.snap(); this.stage.resize(); this.stage.settle();
+    load.remove();
+    requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
+  }
+
+  /** Puts another calibre on the bench and builds its parts and tray pictures. */
+  private async open(id: CalibreId, tick: (k: number) => void = () => {}) {
+    this.cal = calibre(id);
+    this.movement = new Movement(this.cal); this.demo = new Movement(this.cal); this.assembly = new Assembly(this.movement);
+    this.cards.clear(); this.sizes.clear();
+    this.milestone = this.focusPart = null; this.message = this.stateNote = ''; this.setTarget = this.dateTarget = null; this.setDir = 0;
+    const old = this.watch, watch = new Watch(this.M, this.cal), { parts } = this.cal;
+    for (const [i, p] of parts.entries()) {
+      const model = watch.build(p.id);
       const c = el('canvas', { width: 184, height: 184, 'aria-hidden': 'true' });
       const dir = p.id === 'stem' ? new Vector3(1, 0.25, -1.1) : new Vector3(-0.55, 0.12, 1).multiply(new Vector3(1, 1, p.side === 'back' ? 1 : -1));
       this.stage.thumbnail(model.object, dir, new Vector3(1, 0, 0), 184, c.getContext('2d')!);
       const size = new Box3().setFromObject(model.object).getSize(new Vector3());
       this.sizes.set(p.id, Math.max(size.x, size.y));
       this.cards.set(p.id, this.card(p, c));
-      bar.style.transform = `scaleX(${(i + 1) / PARTS.length})`;
-      if (i % 3 === 0) await pause();
+      tick((i + 1) / parts.length);
+      if (i % 3 === 0) await new Promise((r) => setTimeout(r));
     }
-    this.watch.attach();
-    this.marker = new Mesh(new RingGeometry(1, 1.3), new MeshBasicMaterial({ color: 0x2fb6ea, transparent: true, depthTest: false, side: 2 }));
-    this.marker.renderOrder = 10; this.marker.visible = false; this.watch.frame.add(this.marker);
-
-    this.watch.onSeat = () => this.sound.seat();
-    this.watch.onScrew = () => this.sound.screw();
+    watch.attach(); watch.frame.add(this.marker);
+    old?.dispose();
+    this.watch = watch; this.stage.scene.add(watch.root);
+    watch.onSeat = () => this.sound.seat(); watch.onScrew = () => this.sound.screw();
     this.movement.onTick = () => { if (this.movement.speed <= 1) this.sound.tick(); };
     this.movement.onClick = () => this.sound.click();
-
-    this.assembly.load(store.get());
-    this.demo.caps = { canWind: true, canSet: true, motionWorks: true, mode: 'ticking' };
-    this.showMenu(); this.watch.snap(); this.stage.resize(); this.stage.settle();
-    load.remove();
-    requestAnimationFrame((t) => { this.last = t; this.frame(t); });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
+    this.assembly.load(store.get(keyOf(id)));
+    this.demo.caps = ALL_CAPS(this.cal); this.demo.worn = !!this.cal.spec.automatic;
+    this.title.textContent = this.cal.id; this.progress.max = parts.length;
+    for (const [c, b] of this.crownButtons) b.hidden = !this.cal.spec.crown.includes(c);
+    this.b.shake.hidden = !this.cal.spec.automatic; this.dateLabel.hidden = this.dd.date.hidden = !this.cal.spec.crown.includes('date');
+    store.set(LAST, id);
   }
 
   // ---------- layout ----------
@@ -114,23 +132,29 @@ export class App {
       sound: btn('Ses', () => { this.sound.enabled = !this.sound.enabled; this.sound.wake(); this.refresh(); }),
       wind: btn('Kur (basılı tut)', undefined, '.main'), run: btn('Çalıştır', () => this.toggleRun(), '.main'),
       release: btn('Boşalt', () => { this.movement.stop(); this.movement.releasing = true; this.stateNote = 'Tırnak geri çekildi, zemberek kontrollü biçimde boşalıyor.'; this.refresh(); }),
-      crown: btn('Tepeyi çek', () => this.toggleCrown()),
+      shake: btn('Salla (basılı tut)', undefined, '.main'),
+      date: btn('Tarihi ilerlet (basılı tut)'), today: btn('Bugüne getir', () => { this.dateTarget = new Date().getDate(); }),
       back: btn('Geri (basılı tut)'), fwd: btn('İleri (basılı tut)'), now: btn('Şimdiki saate getir', () => this.setNow()),
     };
     hold(this.b.wind, () => { this.sound.wake(); this.movement.winding = true; this.stateNote = ''; }, () => { this.movement.winding = false; this.refresh(); });
+    hold(this.b.shake, () => { this.sound.wake(); this.movement.shaking = true; this.stateNote = ''; }, () => { this.movement.shaking = false; this.refresh(); });
+    hold(this.b.date, () => { this.dateTarget = null; this.setDir = 1; }, () => { this.setDir = 0; this.movement.settleDate(); });
     hold(this.b.back, () => { this.setTarget = null; this.setDir = -1; }, () => { this.setDir = 0; });
     hold(this.b.fwd, () => { this.setTarget = null; this.setDir = 1; }, () => { this.setDir = 0; });
     this.speedButtons = ([['Ağır çekim', 0.04], ['1×', 1], ['60×', 60], ['600×', 600]] as const).map(([l, v]) =>
       btn(l, () => { this.setSpeed(v); }));
     this.rowSpeed = el('div.row', { role: 'group', 'aria-label': 'Hız' }, ...this.speedButtons);
-    this.rowRun = el('div.row', {}, this.b.wind, this.b.run, this.b.release, this.b.crown);
+    this.rowRun = el('div.row', {}, this.b.wind, this.b.shake, this.b.run, this.b.release);
+    for (const c of ['wind', 'date', 'set'] as const) this.crownButtons.set(c, btn(CROWN[c], () => this.pullCrown(c)));
+    this.rowCrown = el('div.row', { role: 'group', 'aria-label': 'Tepenin konumu' }, ...this.crownButtons.values());
+    this.rowDate = el('div.row', {}, this.b.date, this.b.today);
     this.rowSet = el('div.row', {}, this.b.back, this.b.fwd, this.b.now);
-    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowRun, el('div.row', {}, this.b.flip, this.b.glass, this.b.sound)));
+    this.stageBox.append(this.tools = el('div.tools', {}, this.rowSpeed, this.rowSet, this.rowDate, this.rowCrown, this.rowRun, el('div.row', {}, this.b.flip, this.b.glass, this.b.sound)));
 
     this.meters.append(this.stateText,
       el('div.wind', { role: 'img', 'aria-label': 'Zemberek gerginliği' }, this.windBar),
-      el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time));
-    const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), btn('Menü', () => this.showMenu(), '.link'), this.count, this.progress);
+      el('dl', {}, el('dt', {}, 'Zemberek'), this.dd.wind, el('dt', {}, 'Vuruş'), this.dd.beat, el('dt', {}, 'Balans genliği'), this.dd.amp, el('dt', {}, 'Gösterdiği saat'), this.dd.time, this.dateLabel, this.dd.date));
+    const head = el('header.bar', {}, el('strong', {}, 'Saat Atölyesi'), this.title, btn('Menü', () => this.showMenu(), '.link'), this.count, this.progress);
     this.root.append(el('div.shell', {}, head, this.partsBox, this.stageBox, el('aside.guide', { 'aria-label': 'Talimatlar' }, this.guide, this.meters)), this.menu);
   }
 
@@ -150,27 +174,41 @@ export class App {
   }
   private suppressClick = false;
   private focusPart: PartId | null = null;
-  private get current(): Part | undefined { return this.focusPart && !this.assembly.installed.has(this.focusPart) ? PART[this.focusPart] : this.assembly.next; }
+  private get current(): Part | undefined { return this.focusPart && !this.assembly.installed.has(this.focusPart) ? this.cal.info(this.focusPart) : this.assembly.next; }
 
   // ---------- menu ----------
   private showMenu() {
     if (this.drag) this.endDrag(false);
-    this.inMenu = true; this.movement.winding = false; this.setDir = 0;
+    this.inMenu = true; this.movement.winding = this.movement.shaking = false; this.setDir = 0;
     document.body.classList.add('menuing');
     this.watch.setGlass(false);
-    this.watch.clear(); for (const p of PARTS) if (p.id !== 'caseBack') this.watch.show(p.id);
-    this.demo.wind = 5; if (!this.demo.running) { this.demo.trainTime = 36531; this.demo.start(); }
+    this.watch.clear(); for (const p of this.cal.parts) if (p.id !== 'caseBack') this.watch.show(p.id);
+    this.demo.wind = this.cal.windTurns * 0.9; if (!this.demo.running) { this.demo.trainTime = 36531; this.demo.start(); }
     this.watch.turnTo('back');
-    const n = this.assembly.installed.size, some = n > 0;
+    const n = this.assembly.installed.size, some = n > 0, S = this.cal.spec;
     this.menu.hidden = false;
+    const pick = el('div.models', { role: 'group', 'aria-label': 'Mekanizma seç' }, ...CALIBRE_IDS.map((id) => {
+      const o = spec(id);
+      return el('button.model-pick' as 'button', { type: 'button', 'aria-pressed': String(id === S.id), onclick: () => void this.pick(id) }, el('b', {}, id), el('span', {}, o.automatic ? 'Otomatik' : 'Elle kurmalı'));
+    }));
     this.menu.replaceChildren(el('div', {}, el('h1', {}, 'Saat Atölyesi'),
-      el('p', {}, 'Boş bir kasayla başla, 6497-1 mekanizmasını parça parça kur ve kendi elinle çalıştır.'),
-      el('nav', {}, el('button.primary', { type: 'button', onclick: () => this.enter(false) }, some ? `Devam et (${n}/${PARTS.length})` : 'Atölyeye gir'),
+      el('p', {}, 'Boş bir kasayla başla, gerçek bir mekanizmayı parça parça kur ve kendi elinle çalıştır.'), pick,
+      el('p.tagline', {}, S.tagline),
+      el('p.specs', {}, `${number(S.diameter)} mm, ${this.cal.parts.length} adım, saatte ${number(S.beatsPerHour)} vuruş, ${S.reserveHours} saat güç`),
+      el('nav', {}, el('button.primary', { type: 'button', onclick: () => this.enter(false) }, some ? `Devam et (${n}/${this.cal.parts.length})` : 'Atölyeye gir'),
         some ? el('button.link', { type: 'button', onclick: () => this.enter(true) }, 'Baştan başla') : null)));
     this.stage.controls.enabled = false;
     this.stage.covered = 0;
     this.framing();
     this.stage.look(...this.heroView());
+  }
+  private async pick(id: CalibreId) {
+    if (this.switching || id === this.cal.id) return;
+    this.switching = true; this.menu.classList.add('busy');
+    await this.open(id);
+    this.switching = false; this.menu.classList.remove('busy');
+    this.showMenu(); this.watch.snap();
+    this.menu.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
   private heroView(): [Vector3, Vector3] {
     return innerWidth > 900 ? [new Vector3(-4, 74, 52), new Vector3(-15, 0, 2)] : [new Vector3(0, 92, 62), new Vector3(0, 0, 12)];
@@ -181,7 +219,7 @@ export class App {
     this.sound.wake();
     this.inMenu = false; this.menu.hidden = true; document.body.classList.remove('menuing');
     this.stage.controls.enabled = true;
-    if (fresh) { this.assembly.reset(); Object.assign(this.movement, { wind: 0, amplitude: 0, trainTime: 0, stemOut: false, speed: 1, releasing: false }); this.movement.stop(); store.set(this.assembly.save()); this.milestone = null; }
+    if (fresh) { this.assembly.reset(); this.movement.reset(); store.set(keyOf(this.cal.id), this.assembly.save()); this.milestone = null; }
     this.watch.clear(); for (const id of this.assembly.installed) this.watch.show(id);
     this.watch.setGlass(this.glass);
     this.message = ''; this.stateNote = ''; this.focusPart = null;
@@ -192,7 +230,7 @@ export class App {
   private rebuildTray() {
     this.partsBox.replaceChildren();
     let group = '', grid: HTMLElement | null = null;
-    for (const p of PARTS) {
+    for (const p of this.cal.parts) {
       if (this.assembly.installed.has(p.id)) continue;
       if (p.group !== group || !grid) { group = p.group; grid = el('div.grid'); this.partsBox.append(el('h2', {}, group), grid); }
       grid.append(this.cards.get(p.id)!);
@@ -209,7 +247,7 @@ export class App {
     else { this.watch.turnTo('dial'); this.stage.look(new Vector3(0, 108, 68)); }
   }
   private view(id: PartId) {
-    const p = PART[id], m = this.watch.parts.get(id)!;
+    const p = this.cal.info(id), m = this.watch.parts.get(id)!;
     this.watch.turnTo(p.side);
     // Movement (x, y) lies on the bench as (z, x); turning the watch over mirrors z.
     const s = p.side === 'back' ? 1 : -1;
@@ -224,15 +262,15 @@ export class App {
     if (!r.ok) { this.message = r.reason; this.sound.refuse(); this.watch.hide(id); this.focusPart = id; this.milestone = null; this.refresh(); return; }
     this.sound.wake();
     this.message = ''; this.stateNote = '';
-    this.watch.turnTo(PART[id].side);
+    this.watch.turnTo(this.cal.info(id).side);
     this.assembly.install(id);
-    store.set(this.assembly.save());
+    store.set(keyOf(this.cal.id), this.assembly.save());
     this.focusPart = null;
     this.cards.get(id)!.classList.remove('held');
     this.rebuildTray(); this.refresh(true);
     this.watch.place(id, () => {
       if (this.glass) this.watch.setGlass(true);
-      this.milestone = MILESTONES[id] ? id : null;
+      this.milestone = this.cal.spec.milestones[id] ? id : null;
       if (!this.inMenu) this.toStep();
     });
   }
@@ -245,7 +283,7 @@ export class App {
     if (!d.live) {
       if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 7) return;
       d.live = true; d.card.classList.add('held'); document.body.style.cursor = 'grabbing';
-      this.message = ''; this.milestone = null; this.focusPart = d.id; this.refresh(); this.watch.turnTo(PART[d.id].side);
+      this.message = ''; this.milestone = null; this.focusPart = d.id; this.refresh(); this.watch.turnTo(this.cal.info(d.id).side);
       const m = this.watch.parts.get(d.id)!;
       const s = Math.min(19, Math.max(2.2, this.sizes.get(d.id)! / 2 + 0.6));
       const r = d.id === 'stem' ? 3.6 : s;
@@ -297,19 +335,27 @@ export class App {
     else if (wasSlow && !slow) this.stage.look(new Vector3(0, 112, 70));
     this.refresh();
   }
-  private toggleCrown() {
+  private pullCrown(to: CrownPosition) {
     const m = this.movement;
-    m.stemOut = !m.stemOut; this.setTarget = null; this.setDir = 0; this.sound.wake(); this.sound.click();
-    this.stateNote = m.stemOut ? 'Tepe dışarıda. Kayar pinyon ayar çarkına geçti, artık ibreleri çeviriyor.' : '';
+    if (to === m.crown) return;
+    m.settleDate(); m.setCrown(to); this.setTarget = this.dateTarget = null; this.setDir = 0; this.sound.wake(); this.sound.click();
+    this.stateNote = to === 'wind' ? '' : to === 'date' ? 'Tepe bir kademe dışarıda. Ayar çarkı tarih düzelticisine yanaştı.'
+      : this.cal.spec.hacking ? 'Tepe sonuna kadar dışarıda. Durdurma kolu saniye çarkını tuttu, saat bekliyor.' : 'Tepe dışarıda. Kayar pinyon ayar çarkına geçti, artık ibreleri çeviriyor.';
     this.refresh();
   }
   private setNow() {
-    const n = new Date(), want = (n.getHours() % 12) * 3600 + n.getMinutes() * 60 + n.getSeconds();
-    const diff = mod(want - this.movement.displayTime + 21600, 43200) - 21600;
+    const n = new Date(), day = this.cal.spec.crown.includes('date') ? 86400 : 43200; // with a date, midnight must fall at night
+    const want = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds();
+    const diff = mod(want - this.movement.displayTime + day / 2, day) - day / 2;
     this.setTarget = this.movement.displayTime + diff;
   }
   private stepSetting(dt: number) {
     const m = this.movement;
+    if (m.crown === 'date') {
+      if (this.setDir) m.turnDate(dt * 2.4);
+      else if (this.dateTarget != null) { if (m.date === this.dateTarget) { m.settleDate(); this.dateTarget = null; } else m.turnDate(dt * 4); }
+      return;
+    }
     if (!m.stemOut) return;
     if (this.setDir) m.turnHands(this.setDir * dt * TAU * 0.35);
     else if (this.setTarget != null) {
@@ -324,26 +370,29 @@ export class App {
   private refresh(placing = false) {
     const { b, movement: m, assembly: a } = this;
     const n = a.installed.size;
-    this.count.textContent = `${n} / ${PARTS.length} parça`; this.progress.value = n;
-    const p = this.current, ms = this.milestone ? MILESTONES[this.milestone] : null;
+    this.count.textContent = `${n} / ${this.cal.parts.length} parça`; this.progress.value = n;
+    const p = this.current, ms = this.milestone ? this.cal.spec.milestones[this.milestone] : null;
     for (const [id, c] of this.cards) c.classList.toggle('next', id === a.next?.id);
     const kids: Node[] = [];
     if (ms) kids.push(el('h1', {}, ms.title), el('p', {}, ms.how), el('p.why', {}, ms.why),
       el('button.primary', { type: 'button', onclick: () => { this.milestone = null; this.toStep(); } }, 'Sonraki parçaya geç'));
     else if (p) {
-      kids.push(el('p.ref', {}, `${PARTS.indexOf(p) + 1}. adım${p.ref ? `, ETA parça no. ${p.ref}` : ''}`), el('div', {}, el('h1', {}, p.name), el('p.en', { lang: 'en' }, p.en)), el('p', {}, p.how));
+      kids.push(el('p.ref', {}, `${this.cal.parts.indexOf(p) + 1}. adım${p.ref ? `, ETA parça no. ${p.ref}` : ''}`), el('div', {}, el('h1', {}, p.name), el('p.en', { lang: 'en' }, p.en)), el('p', {}, p.how));
       if (this.message) kids.push(el('p.note', { role: 'alert' }, this.message));
       kids.push(el('button.primary', { type: 'button', disabled: placing, onclick: () => { if (!this.watch.busy) this.tryPlace(p.id); } }, 'Benim için yerleştir'));
       if (this.focusPart && a.next && a.next.id !== p.id) kids.push(el('button.link', { type: 'button', onclick: () => { this.focusPart = null; this.message = ''; this.toStep(); } }, `Sıradakine dön: ${a.next.name}`));
       kids.push(el('p.why', {}, p.why));
-    } else kids.push(el('h1', {}, 'Saatin tamam'), el('p', {}, 'Bütün parçalar yerinde. Kur, saati ayarla ve çalıştır. Arka camdan mekanizmayı izlemek için saati çevir.'));
+    } else kids.push(el('h1', {}, 'Saatin tamam'), el('p', {}, 'Bütün parçalar yerinde. Kur, ayarla ve çalıştır. Arka camdan mekanizmayı izlemek için saati çevir.'));
     this.guide.replaceChildren(...kids);
 
     b.glass.setAttribute('aria-pressed', String(this.glass)); b.sound.setAttribute('aria-pressed', String(this.sound.enabled));
     b.sound.textContent = this.sound.enabled ? 'Ses açık' : 'Ses kapalı';
-    this.rowRun.hidden = !m.caps.canWind && !m.caps.canSet;
+    this.rowRun.hidden = !m.caps.canWind;
     b.wind.hidden = b.run.hidden = b.release.hidden = !m.caps.canWind;
-    b.crown.hidden = !m.caps.canSet; b.crown.textContent = m.stemOut ? 'Tepeyi it' : 'Tepeyi çek';
+    b.shake.hidden = !m.caps.automatic;
+    this.rowCrown.hidden = !m.caps.canSet && !m.caps.date;
+    for (const [c, x] of this.crownButtons) { x.setAttribute('aria-pressed', String(m.crown === c)); x.disabled = (c === 'set' && !m.caps.canSet) || (c === 'date' && !m.caps.date); }
+    this.rowDate.hidden = m.crown !== 'date';
     this.rowSet.hidden = !m.stemOut;
     this.rowSpeed.hidden = m.caps.mode !== 'ticking';
     this.speedButtons.forEach((s, i) => s.setAttribute('aria-pressed', String(m.speed === [0.04, 1, 60, 600][i])));
@@ -355,16 +404,19 @@ export class App {
   private readouts() {
     const { movement: m, b, dd } = this;
     if (!m.caps.canWind) return;
-    b.wind.disabled = m.stemOut || m.full; b.release.disabled = m.wind === 0;
+    b.wind.disabled = m.crown !== 'wind' || (m.full && !this.cal.spec.automatic); b.release.disabled = m.wind === 0;
     b.run.textContent = m.running ? 'Durdur' : 'Çalıştır';
     this.windBar.style.transform = `scaleX(${m.windFraction})`;
     const set = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
-    set(dd.wind, m.full ? 'Tam kurulu, 46 saat' : `${m.hoursLeft.toFixed(1).replace('.', ',')} saat`);
-    set(dd.beat, m.running && m.caps.mode === 'ticking' ? '18.000 / saat' : 'Yok');
+    set(dd.wind, m.full ? `Tam kurulu, ${this.cal.spec.reserveHours} saat` : `${m.hoursLeft.toFixed(1).replace('.', ',')} saat`);
+    set(dd.beat, m.running && !m.hacked && m.caps.mode === 'ticking' ? `${number(this.cal.spec.beatsPerHour)} / saat` : 'Yok');
     set(dd.amp, `${Math.round((m.amplitude * 180) / Math.PI)}°`);
     const s = mod(m.displayTime, 43200), two = (v: number) => String(Math.floor(v)).padStart(2, '0');
     set(dd.time, m.caps.motionWorks ? `${two(Math.floor(s / 3600) || 12)}:${two((s % 3600) / 60)}` : 'Henüz yok');
-    set(this.stateText, m.winding && !m.full ? 'Tepe döndükçe tırnak dişlerin üzerinden atlıyor, zemberek mile sarılıyor.'
+    set(dd.date, m.caps.date ? `Ayın ${m.date}. günü` : 'Henüz yok');
+    set(this.stateText, m.shaking ? 'Rotor savruluyor. Hangi yöne dönerse dönsün zembereği aynı yönde kuruyor.'
+      : m.winding && m.full ? 'Zemberek tam kurulu. Dış ucu kovan duvarında kayıyor, zorlanmıyor.'
+      : m.winding ? 'Tepe döndükçe tırnak dişlerin üzerinden atlıyor, zemberek mile sarılıyor.'
       : m.freewheeling ? 'Eşapman yok. Çarklar boşa dönüyor ve zemberek hızla boşalıyor.'
       : this.stateNote || (m.running ? 'Saat çalışıyor.' : m.wind > 0 ? 'Zemberek gergin, çalıştırmaya hazır.' : 'Zemberek boş.'));
   }
@@ -374,7 +426,8 @@ export class App {
     const dt = Math.min(real, 0.1);
     const m = this.inMenu ? this.demo : this.movement;
     const was = m.running;
-    if (this.inMenu) this.demo.wind = 5; else this.stepSetting(dt);
+    if (this.switching) { requestAnimationFrame(this.frame); return; }
+    if (this.inMenu) this.demo.wind = this.cal.windTurns * 0.9; else this.stepSetting(dt);
     m.step(dt);
     this.watch.update(dt, m);
     if (!this.inMenu) {

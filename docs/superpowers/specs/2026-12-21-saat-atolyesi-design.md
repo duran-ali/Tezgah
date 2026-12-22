@@ -4,8 +4,8 @@
 boş bir kasaya kurar ve mekanik saatin nasıl çalıştığını yaparak öğrenir. Öncelik: gerçekçi
 3D görüntü ve doğru hareket. Site basit kalır.
 
-**Kapsam.** Menü, atölye (sol: parçalar, orta: kasa, sağ: talimat), tek kalibre (6497-1).
-**Kapsam dışı.** Başka kalibre, hesap/sunucu, yağlama ve ayar (regülasyon) oyunu, CAD hassasiyeti.
+**Kapsam.** Menü, atölye (sol: parçalar, orta: kasa, sağ: talimat), tek kalibre (6497-1). *Güncelleme (22.12.2026): 6498-1, 7001 ve 2824-2 eklendi; kalibreler `src/sim/calibres` altında veri olarak durur.*
+**Kapsam dışı.** Hesap/sunucu, yağlama ve ayar (regülasyon) oyunu, CAD hassasiyeti.
 **Başarısızlık sayılır:** dişlilerin birbirinin içinden geçmesi, dekoratif (hesapsız) hareket,
 plastik görünen metal.
 

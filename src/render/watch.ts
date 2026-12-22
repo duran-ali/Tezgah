@@ -1,11 +1,10 @@
-import { Group, Mesh, Vector3, type Material } from 'three';
-import type { PartId } from '../sim/assembly';
-import { PARTS } from '../sim/assembly';
+import { Group, Mesh, Vector3, type Material, type MeshPhysicalMaterial } from 'three';
+import type { Calibre, PartId } from '../sim/calibre';
 import type { Movement } from '../sim/movement';
 import type { Materials } from './materials';
 import { BUILDERS } from './parts';
 import { caseMiddle } from './parts/body';
-import type { Part } from './parts/common';
+import { Ctx, type Part } from './parts/common';
 
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 const inOut = (t: number) => t * t * (3 - 2 * t);
@@ -26,16 +25,19 @@ export class Watch {
   onSeat: ((id: PartId) => void) | null = null;
   onScrew: (() => void) | null = null;
 
-  constructor(readonly M: Materials) {
+  private readonly x: Ctx;
+
+  constructor(readonly M: Materials, readonly cal: Calibre) {
+    this.x = new Ctx(cal, M);
     // Movement axes to world: crown (+y) to the right, 12 o'clock (+x) towards the viewer, bridges (+z) up.
     this.frame.matrixAutoUpdate = false;
     this.frame.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
     this.root.add(this.frame);
-    this.frame.add(caseMiddle(M).object);
+    this.frame.add(caseMiddle(this.x).object);
     this.root.rotation.x = Math.PI;
   }
 
-  build(id: PartId) { const p = BUILDERS[id](this.M); this.parts.set(id, p); p.object.visible = false; return p; }
+  build(id: PartId) { const p = BUILDERS[id](this.x); this.parts.set(id, p); p.object.visible = false; return p; }
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
 
   /** Which side is up (or turning up). */
@@ -69,6 +71,8 @@ export class Watch {
     const p = this.parts.get(id)!; p.object.visible = true; p.object.position.set(0, 0, 0); this.shown.add(id);
     for (const s of p.screws) { s.object.visible = true; s.object.position.z = 0; s.object.rotation.z = 0; }
   }
+  /** Frees the GPU memory of this watch when another calibre takes its place. */
+  dispose() { this.root.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); if (o.userData.print) { const m = o.material as MeshPhysicalMaterial; m.map?.dispose(); m.dispose(); } } }); this.root.removeFromParent(); }
   clear() { this.placing = []; this.shown.clear(); for (const p of this.parts.values()) p.object.visible = false; }
 
   /** Bridges, barrel cover and case back turn to glass so the works stay visible. */
@@ -94,7 +98,7 @@ export class Watch {
       this.root.rotation.x = Math.PI * (this.flipFrom + (this.flipTo - this.flipFrom) * k);
       this.root.position.y = 26 * Math.sin(Math.PI * k);
     }
-    this.pull += ((m.stemOut ? 1 : 0) - this.pull) * (1 - Math.exp(-dt / 0.06));
+    this.pull += (m.cal.spec.crown.indexOf(m.crown) / (m.cal.spec.crown.length - 1) - this.pull) * (1 - Math.exp(-dt / 0.06));
     for (const q of [...this.placing]) this.stepPlacing(q, dt);
     // A closed barrel hides the spring completely. Drawing it anyway leaks specks through the dial: its edge-on strips upset MSAA depth.
     if (this.shown.has('mainspring')) this.parts.get('mainspring')!.object.visible = this.glass || !this.shown.has('arbor') || this.placing.some((q) => q.part.id === 'arbor');
@@ -126,4 +130,3 @@ export class Watch {
     if (q.t >= D + (n ? S * (1 + (n - 1) * 0.75) : 0)) { this.placing.splice(this.placing.indexOf(q), 1); this.show(part.id); q.done(); }
   }
 }
-export const ALL_IDS = PARTS.map((p) => p.id);

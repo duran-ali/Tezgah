@@ -1,18 +1,27 @@
 import { Group, Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import type { Angles, Movement } from '../../sim/movement';
-import type { PartId } from '../../sim/assembly';
+import type { AxisName, Calibre, GearName, PartId } from '../../sim/calibre';
 import type { Vec2 } from '../../sim/constants';
-import { circle, cut, disc, rect, region, type P, type Region } from '../../geo/poly';
+import { circle, cut, disc, move, rect, region, type P, type Region, type Ring } from '../../geo/poly';
 import { extrude, lathe, turned, type ExtrudeOptions } from '../../geo/solid';
 import { slots, type Materials } from '../materials';
+import { layoutOf, type Heights, type Layout } from '../layout';
 
-/** Heights along the movement axis (mm). Negative is towards the dial. */
-export const Z = {
-  plateDial: -0.5, recess: 0.3, floor: 0.75, plateTop: 1.6,
-  escape: [0.95, 1.09], lever: [0.95, 1.1], third: [1.1, 1.25], fourth: [1.58, 1.72], barrelTeeth: [1.75, 2.15], centre: [2.4, 2.54],
-  bridge0: 2.7, bridge: 3.5, stem: 1.4, rim: [2.72, 3.2], hairspring: 3.42, cock0: 3.74, cock: 4.25,
-  dial: -0.95, dialBack: -0.56, second: -1.08, hour: -1.34, minute: -1.7,
-} as const;
+/** Everything a part builder needs to know about the calibre it belongs to. */
+export class Ctx {
+  readonly L: Layout;
+  readonly Z: Heights;
+  constructor(readonly c: Calibre, readonly M: Materials) { this.L = layoutOf(c); this.Z = this.L.Z; }
+  at(a: AxisName) { return this.c.axis(a); }
+  teeth(g: GearName) { return this.c.teeth(g); }
+  pitch(g: GearName) { return this.c.pitch[g]!; }
+  phase(g: GearName) { return this.c.phase[g]!; }
+  /** Direction from the escape wheel to the pallet fork and balance. */
+  get escapeLine() { const e = this.at('escape'), p = this.at('pallet'); return Math.atan2(p[1] - e[1], p[0] - e[0]); }
+  /** Places a shape drawn for the 6497-1 keyless works into this calibre. */
+  keyless(r: Ring): Ring { const { side, dy } = this.L.keyless; return move(side === 1 ? r : r.map(([x, y]) => [-x, y] as P).reverse(), 0, dy); }
+  keylessAt([x, y]: Vec2): P { const { side, dy } = this.L.keyless; return [x * side, y + dy]; }
+}
 
 export interface Screw { object: Group; axis: 1 | -1; seat: number }
 
@@ -38,7 +47,9 @@ export class Part implements PartModel {
   cover?: boolean;
   update?: PartModel['update'];
   anchor: Vector3;
-  constructor(readonly id: PartId, readonly M: Materials, at: Vec2, public from = UP, z = 2) {
+  readonly M: Materials;
+  constructor(readonly id: PartId, readonly x: Ctx, at: Vec2, public from = UP, z = 2) {
+    this.M = x.M;
     this.object.name = id;
     this.anchor = new Vector3(at[0], at[1], z);
   }

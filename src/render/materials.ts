@@ -26,6 +26,11 @@ export function createMaterials() {
   const grained = (color: number, r: number, roughness = 0.26, anisotropy = 0.7) =>
     metal(color, roughness, { normalMap: centred(circ.normal, r), anisotropy, anisotropyMap: centred(circ.aniso, r) });
 
+  const sunray = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.2, clearcoatRoughness: 0.04 });
+  const azure = (color: number, metalness: number, roughness: number) => new MeshPhysicalMaterial({ color, metalness, roughness, normalMap: centred(circ.normal, 4.4), normalScale: new Vector2(2.4, 2.4), anisotropy: 0.6, anisotropyMap: centred(circ.aniso, 4.4), clearcoat: 0.7, clearcoatRoughness: 0.05 });
+
+  const dark = (m: MeshPhysicalMaterial) => { m.envMapIntensity = 0.2; m.specularIntensity = 0.35; m.clearcoat *= 0.4; return m; };
+
   return {
     rhodium, polished, stripes, perlage, steel, steelPolished, darkSteel, blued, gilt, giltPolished, grained,
     giltGrained: (r: number) => grained(GILT, r),
@@ -34,8 +39,21 @@ export function createMaterials() {
     hairspring: metal(0x7d93c8, 0.25, { side: DoubleSide }),
     ruby: new MeshPhysicalMaterial({ color: 0x8f0020, roughness: 0.05, metalness: 0, ior: 1.6, envMapIntensity: 0.75, specularIntensity: 0.6, emissive: 0x50000f, emissiveIntensity: 0.5 }),
     hole: new MeshPhysicalMaterial({ color: 0x050506, roughness: 0.6 }),
-    dial: new MeshPhysicalMaterial({ color: 0x0c2350, metalness: 0.9, roughness: 0.36, normalMap: centred(sun.normal, 18.2), anisotropy: 0.85, anisotropyMap: centred(sun.aniso, 18.2), clearcoat: 0.2, clearcoatRoughness: 0.04 }),
-    subDial: new MeshPhysicalMaterial({ color: 0x0a1b3e, metalness: 0.85, roughness: 0.3, normalMap: centred(circ.normal, 4.4), normalScale: new Vector2(2.4, 2.4), anisotropy: 0.6, anisotropyMap: centred(circ.aniso, 4.4), clearcoat: 0.7, clearcoatRoughness: 0.05 }),
+    dials: {
+      blue: {
+        main: sunray(0x0c2350, 0.9, 0.36),
+        sub: azure(0x0a1b3e, 0.85, 0.3),
+      },
+      silver: { main: sunray(0xd9dbdc, 0.75, 0.42), sub: azure(0xc9cbcd, 0.75, 0.34) },
+      black: { main: dark(sunray(0x08090b, 0.3, 0.42)), sub: dark(azure(0x08090b, 0.3, 0.36)) },
+      // Fired enamel: white, glassy, no metal under the surface.
+      enamel: {
+        main: new MeshPhysicalMaterial({ color: 0xe9e6dc, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 0.62 }),
+        sub: new MeshPhysicalMaterial({ color: 0xe4e1d6, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.6 }),
+      },
+    },
+    dateRing: new MeshPhysicalMaterial({ color: 0xe8e8e4, roughness: 0.55, envMapIntensity: 0.7 }),
+    steelBrushed: metal(0xc9ccd0, 0.27, { normalMap: tile(brush, 3, 2), normalScale: new Vector2(0.6, 0.6) }),
     lume: new MeshPhysicalMaterial({ color: 0xe9ecdf, roughness: 0.7 }),
     caseBrushed: metal(0xc6c8cb, 0.3, { normalMap: tile(brush, 14, 5), normalScale: new Vector2(0.9, 0.9) }),
     casePolished: metal(0xe3e5e8, 0.06),

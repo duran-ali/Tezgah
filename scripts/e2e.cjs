@@ -1,18 +1,22 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c> [url] [screenshot dir]
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c> [url] [screenshot dir] [calibre]
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/', out = process.argv[4];
+const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/', out = process.argv[4], cal = process.argv[5] || '6497-1', auto = cal === '2824-2';
+const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
   p.setDefaultTimeout(15000);
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && !/favicon|404/.test(m.text()) && errors.push(m.text()));
-  const order = [...require('node:fs').readFileSync(`${__dirname}/../src/sim/assembly.ts`, 'utf8').matchAll(/\{ id: '(\w+)'/g)].map((m) => m[1]);
-  const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
   await p.goto(url);
-  if (seed) { await p.evaluate((v) => localStorage.setItem('saat-atolyesi', v), JSON.stringify({ v: 1, parts: order.slice(0, seed) })); await p.reload(); }
+  // The dev build exposes the app; its calibre data gives the assembly order.
+  await p.evaluate((c) => localStorage.setItem('saat-atolyesi:son', c), cal); await p.reload();
+  await p.getByRole('button', { name: 'Atölyeye gir' }).waitFor({ timeout: 40000 });
+  const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
+  const seed = { a: 0, b: order.indexOf('ratchet') + 1, c: order.indexOf('balanceBridge') + 1 }[part];
+  if (seed) { await p.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify({ v: 1, parts: order.slice(0, seed) })]); await p.reload(); }
   const enter = p.getByRole('button', { name: seed ? /^Devam et/ : 'Atölyeye gir' });
   await enter.waitFor({ timeout: 40000 });
   // Software rendering is slow: draw only when a picture is wanted.
@@ -77,16 +81,26 @@ const part = process.argv[2], url = process.argv[3] || 'http://localhost:5173/',
   }
   if (part === 'c') {
   await until(null); await idle(); await shot('ui-done');
-  await holdWind(2500); await p.getByRole('button', { name: 'Tepeyi çek' }).click(); await p.getByRole('button', { name: 'Şimdiki saate getir' }).click();
+  await holdWind(2500); await p.getByRole('button', { name: 'Saat ayarı' }).click(); await p.getByRole('button', { name: 'Şimdiki saate getir' }).click();
   await p.waitForFunction(() => { const n = new Date(), w = (n.getHours() % 12) * 3600 + n.getMinutes() * 60, d = window.saat.debug.movement.displayTime; return Math.abs(((((d - w) % 43200) + 43200 + 21600) % 43200) - 21600) < 62; });
-  await p.getByRole('button', { name: 'Tepeyi it' }).click(); await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(800); await shot('ui-final');
+  if (auto) {
+    await p.getByRole('button', { name: 'Tarih kademesi' }).click(); await p.getByRole('button', { name: 'Bugüne getir' }).click();
+    await p.waitForFunction(() => window.saat.debug.movement.date === new Date().getDate(), null, { timeout: 30000 }); await shot('ui-date');
+  }
+  await p.getByRole('button', { name: 'Tepe içeride' }).click();
+  if (auto) {
+    const w0 = (await mv()).wind, box = await p.getByRole('button', { name: /^Salla/ }).boundingBox();
+    await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
+    await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(2500); await shot('ui-shake'); await p.mouse.up();
+    assert.ok((await mv()).wind > w0, 'rotor winds'); await p.getByRole('button', { name: 'Saati çevir' }).click(); await idle();
+  } await p.getByRole('button', { name: 'Çalıştır' }).click(); await p.waitForTimeout(800); await shot('ui-final');
 
   // Progress survives a reload.
-  await p.reload(); await p.getByRole('button', { name: 'Devam et (36/36)' }).waitFor({ timeout: 40000 });
+  await p.reload(); await p.getByRole('button', { name: `Devam et (${order.length}/${order.length})` }).waitFor({ timeout: 40000 });
   await p.setViewportSize({ width: 390, height: 844 }); await p.getByRole('button', { name: /^Devam/ }).click(); await p.waitForTimeout(1500); if (out) await p.screenshot({ path: `${out}/ui-phone-full.png` });
   await p.getByRole('button', { name: 'Menü' }).click(); await p.getByRole('button', { name: 'Baştan başla' }).click(); await p.waitForTimeout(2500);
   if (out) await p.screenshot({ path: `${out}/ui-phone.png` });
   }
   assert.deepEqual(errors, []);
-  console.log(`E2E ${part} OK`); await b.close();
-})().catch((e) => { console.error(`E2E ${part} FAILED`, e.message.slice(0, 900)); process.exit(1); });
+  console.log(`E2E ${cal} ${part} OK`); await b.close();
+})().catch((e) => { console.error(`E2E ${cal} ${part} FAILED`, e.message.slice(0, 900)); process.exit(1); });
