@@ -7,7 +7,7 @@ import { mainspring } from './mainspring';
  * Lengths are model units: every calibre is scaled so its main plate has the same radius (18.3) as the 6497-1,
  * where a unit is exactly 1 mm. `diameter` keeps the real size.
  */
-export type CalibreId = '6497-1' | '6498-1' | '7001' | '2824-2';
+export type CalibreId = '6497-1' | '6498-1' | '7001' | '2824-2' | '2893-2' | '7750';
 export type Side = 'back' | 'dial';
 
 export type PartId =
@@ -37,11 +37,17 @@ export interface Part {
 }
 
 /** Everything that turns on one axis together. */
-export type Shaft =
-  | 'barrel' | 'arbor' | 'centre' | 'third' | 'fourth' | 'escape' | 'great'
-  | 'crownWheel' | 'cannon' | 'minute' | 'hour' | 'intermediate' | 'setting'
-  | 'dateGear' | 'dateWheel' | 'corrector'
-  | 'autoDriver' | 'reduction' | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp';
+export const SHAFTS = [
+  'barrel', 'arbor', 'centre', 'third', 'fourth', 'escape', 'great',
+  'crownWheel', 'cannon', 'minute', 'hour', 'intermediate', 'setting',
+  'dateGear', 'dateWheel', 'corrector',
+  'autoDriver', 'reduction', 'reverserLow', 'auxLow', 'rotor', 'reverserUp', 'auxUp',
+  // 2893-2
+  'gmt',
+  // 7750
+  'dayWheel', 'chrono', 'oscillator', 'counterDrive', 'minuteCounter', 'hourDrive', 'hourCounter',
+] as const;
+export type Shaft = (typeof SHAFTS)[number];
 
 export type AxisName =
   | 'centre' | 'barrel' | 'third' | 'fourth' | 'escape' | 'pallet' | 'balance' | 'crownWheel' | 'click'
@@ -57,6 +63,8 @@ export type GearName =
   | 'reverserLow' | 'auxLow' | 'rotor' | 'reverserUp' | 'auxUp';
 
 export interface Gear { z: number; axis: AxisName; shaft: Shaft }
+/** Functions beyond winding, setting and running. */
+export type Extra = 'automatic' | 'date' | 'day' | 'gmt' | 'chronograph';
 export type CrownPosition = 'wind' | 'date' | 'set';
 export interface Note { title: string; how: string; why: string }
 
@@ -83,9 +91,17 @@ export interface CalibreSpec {
   spring: { arborR: number; drumR: number };
   crown: CrownPosition[];
   automatic?: boolean;
+  /** Rotor direction that winds; both do when left out. */
+  windsOneWay?: 1 | -1;
+  /** A second time zone on a 24-hour hand, a day disc, a chronograph. */
+  gmt?: boolean;
+  day?: boolean;
+  chronograph?: boolean;
   hacking?: boolean;
   /** Parts that must be in place before the crown moves the hands. */
   setParts: PartId[];
+  /** Parts each extra function needs before it works. */
+  needs?: Partial<Record<Extra, PartId[]>>;
   parts: Part[];
   milestones: Partial<Record<PartId, Note>>;
 }

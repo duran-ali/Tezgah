@@ -1,4 +1,4 @@
-import type { PartId } from '../../sim/calibre';
+import type { CalibreId, PartId } from '../../sim/calibre';
 import type { Ctx, Part } from './common';
 import * as auto from './auto';
 import * as date from './date';
@@ -9,7 +9,9 @@ import * as power from './power';
 import * as esc from './escapement';
 import * as fin from './finish';
 
-export const BUILDERS: Record<PartId, (x: Ctx) => Part> = {
+type Builder = (x: Ctx) => Part;
+/** Parts most calibres share. */
+const COMMON: Partial<Record<PartId, Builder>> = {
   plate: body.plate, settingLever: keyless.settingLever, windingPinion: keyless.windingPinion, slidingPinion: keyless.slidingPinion,
   stem: keyless.stem, yoke: keyless.yoke, yokeSpring: keyless.yokeSpring, settingWheel: keyless.settingWheel,
   intermediateWheel: keyless.intermediateWheel, minuteWheel: keyless.minuteWheel, jumper: keyless.jumper,
@@ -24,3 +26,7 @@ export const BUILDERS: Record<PartId, (x: Ctx) => Part> = {
   hourWheel: keyless.hourWheel, dial: fin.dial, hourHand: fin.hourHand, minuteHand: fin.minuteHand, secondHand: fin.secondHand,
   crystal: fin.crystal, caseBack: fin.caseBack,
 };
+/** Parts a calibre builds in its own way. */
+const OWN: Partial<Record<CalibreId, Partial<Record<PartId, Builder>>>> = {
+};
+export const build = (x: Ctx, id: PartId): Part => (OWN[x.c.id]?.[id] ?? COMMON[id]!)(x);

@@ -1,7 +1,7 @@
 import type { CalibreId } from '../sim/calibre';
 
 /** Points per movement. The database holds the same numbers and is the one that counts; a test compares the two. */
-export const POINTS: Record<CalibreId, number> = { '6497-1': 100, '6498-1': 100, '7001': 150, '2824-2': 250 };
+export const POINTS: Record<CalibreId, number> = { '6497-1': 100, '6498-1': 100, '7001': 150, '2824-2': 250, '2893-2': 300, '7750': 500 };
 export const HAND_BONUS = 50;
 
 /** Finished movements: true when every part was placed by hand. */

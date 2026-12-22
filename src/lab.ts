@@ -22,11 +22,11 @@ let film: Film | null = null;
 Object.assign(window, {
   lab: {
     m, watch, stage,
-    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number; time?: number; crown?: 'wind' | 'date' | 'set'; rotor?: number; only?: PartId[]; poster?: boolean; bracelet?: boolean }) {
+    pose(o: { upTo?: PartId; hide?: PartId[]; side?: 'back' | 'dial'; cam: number[]; at?: number[]; wind?: number; glass?: boolean; run?: number; phase?: number; time?: number; set?: Partial<Movement>; crown?: 'wind' | 'date' | 'set'; rotor?: number; only?: PartId[]; poster?: boolean; bracelet?: boolean }) {
       stage.poster = !!o.poster;
       watch.clear();
       for (const p of PARTS) { if (!o.hide?.includes(p.id) && (!o.only || o.only.includes(p.id))) watch.show(p.id); if (p.id === o.upTo) break; }
-      m.reset(); m.wind = o.wind ?? 0; m.trainTime = o.time ?? 0; m.rotor = o.rotor ?? 0; m.crown = o.crown ?? 'wind';
+      m.reset(); m.wind = o.wind ?? 0; m.trainTime = o.time ?? 0; m.rotor = o.rotor ?? 0; m.crown = o.crown ?? 'wind'; Object.assign(m, o.set);
       if (o.run) { m.start(); for (let t = 0; t < o.run; t += 1 / 240) m.step(1 / 240); }
       if (o.phase != null) { Object.assign(m, { phase: o.phase, amplitude: 4.7, trainTime: 0 }); m.running = true; m.wind = 5; m.speed = 0; m.step(0.0001); m.running = false; m.amplitude = 4.7; m.speed = 1; }
       watch.setGlass(!!o.glass); watch.wear(o.bracelet ? (o.poster ? 'poster' : 'bench') : null);

@@ -11,7 +11,7 @@ import { explain, PAGE, type Comment } from './backend';
 import { HAND_BONUS, nextRank, POINTS, rank, RANKS, total, worth } from './points';
 import type { Session } from './session';
 
-const PHOTO: Record<CalibreId, string> = { '6497-1': p6497, '6498-1': p6498, '7001': p7001, '2824-2': p2824 };
+const PHOTO: Partial<Record<CalibreId, string>> = { '6497-1': p6497, '6498-1': p6498, '7001': p7001, '2824-2': p2824 };
 const number = (n: number) => n.toLocaleString('tr-TR');
 const day = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -91,7 +91,7 @@ export class Home {
       const o = spec(c), got = done[c], part = host.progress(c);
       const state = got ? `Tamamlandı, ${worth(c, true) === worth(c, got) ? 'bütün parçalar elinden' : 'yardımla'}` : part ? `${part} / ${o.parts.length} parça yerinde` : `${POINTS[c]} puan`;
       return el('li', { 'data-calibre': c }, el('button', { type: 'button', 'aria-label': `${c} mekanizmasını seç`, onclick: () => void this.choose(c, false) },
-        el('img', { src: PHOTO[c], alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
+        el('img', { src: PHOTO[c]!, alt: '', loading: 'lazy', width: 560, height: 640 }), el('b', {}, c), el('span', {}, `${o.automatic ? 'Otomatik' : 'Elle kurmalı'}, ${o.parts.length} adım`), el('span.state', {}, state)));
     }));
     this.drawStanding(); this.drawWrite();
     const as = s.me ? `${s.me.id}:${total(s.me.builds)}` : null; // what the server knows, not what still waits here

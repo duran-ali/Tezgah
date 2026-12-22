@@ -171,10 +171,14 @@ const l2824 = (c: Calibre): Layout => {
   };
 };
 
+/** How each calibre is laid out. The newer ones have a file of their own. */
+const LAYOUTS: Partial<Record<CalibreId, (c: Calibre) => Layout>> = {
+  '6497-1': l6497, '6498-1': l6498, '7001': l7001, '2824-2': l2824,
+};
 const cache = new Map<CalibreId, Layout>();
 export function layoutOf(c: Calibre): Layout {
   let l = cache.get(c.id);
-  if (!l) cache.set(c.id, (l = { '6497-1': l6497, '6498-1': l6498, '7001': l7001, '2824-2': l2824 }[c.id](c)));
+  if (!l) cache.set(c.id, (l = LAYOUTS[c.id]!(c)));
   return l;
 }
 export { flip };

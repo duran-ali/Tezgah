@@ -1,7 +1,9 @@
-import type { Calibre, Part, PartId } from './calibre';
-import type { Capabilities, Movement } from './movement';
+import type { Calibre, Extra, Part, PartId } from './calibre';
+import { extras, type Capabilities, type Movement } from './movement';
 import { G } from './calibres/texts';
 
+/** What the extra functions need, unless the calibre says otherwise. */
+const NEEDS: Record<Extra, PartId[]> = { automatic: ['ratchet', 'rotor'], date: ['dateRing', 'dateWheel', 'datePlate'], day: [], gmt: [], chronograph: [] };
 const ESCAPEMENT = G.escapement;
 
 export type Refusal = { ok: false; reason: string } | { ok: true };
@@ -47,8 +49,7 @@ export class Assembly {
       canSet: this.has(...this.cal.spec.setParts),
       motionWorks: this.has('cannon'),
       mode: !driven ? 'none' : this.has('balanceBridge') ? 'ticking' : this.has('pallet') ? 'locked' : 'freewheel',
-      automatic: this.has('ratchet', 'rotor'),
-      date: this.has('dateRing', 'dateWheel', 'datePlate'),
+      ...extras(this.cal, (e) => this.has(...(this.cal.spec.needs?.[e] ?? NEEDS[e]))),
     };
   }
 

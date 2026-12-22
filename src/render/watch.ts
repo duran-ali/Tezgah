@@ -2,7 +2,7 @@ import { Group, Mesh, Vector3, type Material, type MeshPhysicalMaterial } from '
 import type { Calibre, PartId } from '../sim/calibre';
 import type { Movement } from '../sim/movement';
 import type { Materials } from './materials';
-import { BUILDERS } from './parts';
+import { build } from './parts';
 import { caseMiddle } from './parts/body';
 import { Bracelet, between, lying, type Bend } from './parts/bracelet';
 import { Ctx, type Part } from './parts/common';
@@ -55,7 +55,7 @@ export class Watch {
   /** The links fall the other way when the watch is turned over. */
   private drape() { if (this.lie) this.bracelet.pose(between(this.lie.back, this.lie.dial, this.root.rotation.x / Math.PI)); }
 
-  build(id: PartId) { const p = BUILDERS[id](this.x); this.parts.set(id, p); p.object.visible = false; return p; }
+  build(id: PartId) { const p = build(this.x, id); this.parts.set(id, p); p.object.visible = false; return p; }
   attach() { for (const p of this.parts.values()) this.frame.add(p.object); }
 
   /** Which side is up (or turning up). */
