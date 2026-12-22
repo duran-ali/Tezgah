@@ -78,7 +78,7 @@ export function minuteBridge(x: Ctx) {
 
 /** Angle of the jumper's nose: midway between two teeth, lower left of the dial. */
 const noseAt = (x: Ctx) => { const t = toothAt(x), s = TAU / N; return t + (Math.round((-148 * DEG - t) / s) + 0.5) * s; };
-const SPRING_FOOT: Vec2 = [-3.9, -8.3];
+export const SPRING_FOOT: Vec2 = [-3.9, -8.3];
 export function dateJumper(x: Ctx) {
   const { M } = x, p = new Part('dateJumper', x, SPRING_FOOT, D, -1.1), g = p.shaft(SPRING_FOOT), a = noseAt(x);
   const pol = (r: number, d: number): P => [r * Math.cos(a + d) - SPRING_FOOT[0], r * Math.sin(a + d) - SPRING_FOOT[1]];

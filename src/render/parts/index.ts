@@ -8,6 +8,7 @@ import * as train from './train';
 import * as power from './power';
 import * as esc from './escapement';
 import * as fin from './finish';
+import { GMT } from './gmt';
 
 type Builder = (x: Ctx) => Part;
 /** Parts most calibres share. */
@@ -28,5 +29,6 @@ const COMMON: Partial<Record<PartId, Builder>> = {
 };
 /** Parts a calibre builds in its own way. */
 const OWN: Partial<Record<CalibreId, Partial<Record<PartId, Builder>>>> = {
+  '2893-2': GMT,
 };
 export const build = (x: Ctx, id: PartId): Part => (OWN[x.c.id]?.[id] ?? COMMON[id]!)(x);

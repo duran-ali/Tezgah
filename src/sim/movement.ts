@@ -20,6 +20,8 @@ export interface Angles extends Record<Shaft, number> {
   date: number;
   /** Day disc position (whole number = a day centred in the window, 0 = Monday). */
   day: number;
+  /** Where the corrector has swung: 1 to the date ring, -1 to the 24-hour hand, 0 between them (2893-2). */
+  lean: number;
   /** Chronograph levers, 0..1: clutch in, hammer down on the hearts, brake on, each pusher pressed. */
   clutch: number; hammer: number; brake: number; pushA: number; pushB: number;
   /** How far the wound spring has slipped along the barrel wall (automatic only). */
@@ -83,6 +85,8 @@ export class Movement {
   private setOffset = 0; // cannon pinion slip against the train (rad)
   private crownExtra = 0;
   private correctorTurn = 0;
+  private way = 0;      // direction the corrector was last turned in
+  private lean = 0;
   /** Called once per audible event. */
   onTick: (() => void) | null = null;
   onClick: (() => void) | null = null;
@@ -97,12 +101,13 @@ export class Movement {
   /** The stop lever blocks the seconds wheel while the crown is fully out. */
   get hacked() { return !!this.cal.spec.hacking && this.caps.canSet && this.stemOut; }
   private get reserve() { return this.cal.spec.reserveHours * 3600; }
+  private get correctorSide() { return this.cal.spec.quick?.idler ? -1 : 1; }
   private get phaseRate() { return Math.PI / this.cal.beat; }
 
   /** Back to an empty movement on the bench. */
   reset() {
     this.stop();
-    Object.assign(this, { wind: 0, amplitude: 0, trainTime: 0, crown: 'wind', speed: 1, releasing: false, shaking: false, winding: false, rotor: 0, rotorSpeed: 0, dateSet: 0, daySet: 0, gmtSet: 0, chrono: 'zero', chronoTime: 0, levers: { clutch: 0, hammer: 1, brake: 0, pushA: 0, pushB: 0 }, home: { t: 1, chrono: 0, minuteCounter: 0, hourCounter: 0 }, setOffset: 0, crownExtra: 0, correctorTurn: 0, ratchetTurns: 0, slipTurns: 0, phase: START_PHASE });
+    Object.assign(this, { wind: 0, amplitude: 0, trainTime: 0, crown: 'wind', speed: 1, releasing: false, shaking: false, winding: false, rotor: 0, rotorSpeed: 0, dateSet: 0, daySet: 0, gmtSet: 0, chrono: 'zero', chronoTime: 0, levers: { clutch: 0, hammer: 1, brake: 0, pushA: 0, pushB: 0 }, home: { t: 1, chrono: 0, minuteCounter: 0, hourCounter: 0 }, setOffset: 0, crownExtra: 0, correctorTurn: 0, way: 0, lean: 0, ratchetTurns: 0, slipTurns: 0, phase: START_PHASE });
   }
 
   start() {
@@ -128,7 +133,7 @@ export class Movement {
 
   setCrown(to: CrownPosition) {
     const was = this.hacked;
-    this.crown = to;
+    this.crown = to; this.way = 0;
     if (was && !this.hacked && this.running && this.caps.mode === 'ticking') this.engage();
   }
 
@@ -143,7 +148,7 @@ export class Movement {
   /** Quick-set in the middle crown position. Each finger of the corrector pushes one tooth of the date ring. */
   turnDate(days: number) {
     if (!this.caps.date || this.crown !== 'date' || days <= 0) return;
-    this.dateSet += days; this.correct((days / (this.cal.spec.day ? 5 : 3)) * TAU);
+    this.dateSet += days; this.correct((days / (this.cal.spec.quick?.days ?? (this.cal.spec.day ? 5 : 3))) * TAU);
   }
   /** In the same crown position the other direction moves the day disc... */
   turnDay(days: number) {
@@ -153,14 +158,21 @@ export class Movement {
   /** ...or the 24-hour hand, in steps of one hour. */
   turnGmt(hours: number) {
     if (!this.caps.gmt || this.crown !== 'date' || hours <= 0) return;
-    this.gmtSet += hours; this.correct(-(hours / 6) * TAU);
+    const from = step1(this.gmtSet);
+    this.gmtSet += hours; this.followGmt(from);
   }
-  private correct(turn: number) {
-    this.correctorTurn += turn;
-    this.crownExtra += (turn * this.cal.teeth('corrector')) / this.cal.spec.slidingPinion;
+  /** The corrector is geared to the 24-hour hand, so it jumps along with it. */
+  private followGmt(from: number) { this.correct(-((step1(this.gmtSet) - from) / (this.cal.spec.quick?.hours ?? 6)) * TAU, -1); }
+  private correct(turn: number, way = Math.sign(turn)) {
+    this.correctorTurn += turn; this.way = way;
+    this.crownExtra += (turn * this.correctorSide * this.cal.teeth('corrector')) / this.cal.spec.slidingPinion;
   }
   /** Lets go of the crown: the jumpers centre the ring, the disc and the hand on the nearest step. */
-  settleDate() { this.dateSet = Math.round(this.dateSet); this.daySet = Math.round(this.daySet); this.gmtSet = Math.round(this.gmtSet); }
+  settleDate() {
+    this.dateSet = Math.round(this.dateSet); this.daySet = Math.round(this.daySet);
+    const from = step1(this.gmtSet); this.gmtSet = Math.round(this.gmtSet);
+    if (step1(this.gmtSet) !== from) this.followGmt(from);
+  }
 
   /** Upper pusher: starts and stops the chronograph. */
   pushStart() {
@@ -218,6 +230,7 @@ export class Movement {
       if (this.wind === 0) this.releasing = false;
     }
     if (this.caps.automatic) this.swing(dt * this.speed);
+    this.lean += (this.way - this.lean) * (1 - Math.exp(-dt / 0.04));
     if (this.caps.chronograph) this.moveLevers(dt);
     if (this.running && !this.hacked) {
       const before = this.trainTime;
@@ -332,7 +345,7 @@ export class Movement {
     if (cal.spec.gmt) roots.gmt = (this.gmtTime / DAY) * TAU;
     const a = { ...this.zero, ...cal.solve(roots) };
     // The centre wheel carries the minute arbor, so it exists even in a train that skips it.
-    if (this.crown === 'date' && cal.spec.crown.includes('date')) a.setting -= (this.correctorTurn * cal.teeth('corrector')) / cal.teeth('setting');
+    if (this.crown === 'date' && cal.spec.crown.includes('date')) a.setting -= (this.correctorTurn * this.correctorSide * cal.teeth('corrector')) / cal.teeth('setting');
     a.corrector = this.correctorTurn;
     // At rest the impulse jewel sits in the fork; without a balance the lever is banked.
     let balance = 0, lever = this.caps.mode === 'ticking' ? 0 : cal.escapement.bank;
@@ -344,7 +357,7 @@ export class Movement {
     return {
       ...a, lever, balance,
       crown: (a.crownWheel * cal.teeth('crownWheel')) / cal.spec.windingPinion + this.crownExtra,
-      ...this.levers, date: this.datePosition, day: this.dayPosition, slip: -this.slipTurns * TAU,
+      ...this.levers, date: this.datePosition, day: this.dayPosition, lean: this.lean, slip: -this.slipTurns * TAU,
     };
   }
 }

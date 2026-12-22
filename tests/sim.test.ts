@@ -102,7 +102,7 @@ describe.each(CALIBRE_IDS)('calibre %s', (id) => {
       m.speed = 60; run(m, 3); m.speed = 1; t = m.trainTime; m.step(1 / 60); expect(Math.abs(m.trainTime - t)).toBeLessThan(0.45);
     });
     it('unwinds freely without an escapement and locks with only the pallet fork', () => {
-      const { m, a } = kit(id, 'ratchet'); expect(m.caps.mode).toBe('freewheel'); windFull(m); m.start(); run(m, 25);
+      const { m, a } = kit(id, s.windParts?.at(-1) ?? 'ratchet'); expect(m.caps.mode).toBe('freewheel'); windFull(m); m.start(); run(m, 25);
       expect(m.wind).toBe(0); expect(m.running).toBe(false);
       for (const p of c.parts) { if (!a.installed.has(p.id)) expect(a.install(p.id).ok).toBe(true); if (p.id === 'palletBridge') break; }
       windFull(m); m.start(); const w = m.wind; run(m, 5); expect(m.running).toBe(false); expect(m.wind).toBeCloseTo(w);
@@ -186,4 +186,65 @@ describe('2824-2 date and stop lever', () => {
     m.setCrown('wind'); run(m, 5); expect(m.trainTime - t).toBeGreaterThan(4.4); expect(m.trainTime - t).toBeLessThan(5.5);
   });
   it('has no stop lever in the hand-wound calibres', () => { const { m } = kit('6497-1'); windFull(m); m.start(); run(m, 1); m.setCrown('set'); const t = m.trainTime; run(m, 2); expect(m.trainTime).toBeGreaterThan(t + 1.5); });
+});
+
+describe('2893-2', () => {
+  const HOUR = 3600, stepped = (m: Movement, hours: number) => { for (let i = 0; i < hours * 10; i++) m.turnGmt(0.1); m.settleDate(); };
+  it('turns the 24-hour hand once a day, at exactly half the speed of the hour hand', () => {
+    const { m } = kit('2893-2'); m.trainTime = 86400; const a = m.angles();
+    expect(a.gmt).toBeCloseTo(TAU, 9); expect(a.hour).toBeCloseTo(2 * TAU, 9); expect(a.dateWheel).toBeCloseTo(TAU, 9);
+    // Left alone, the hour star stays on its wheel: the gears agree with the clock.
+    expect(a.hourStar).toBeCloseTo(a.hourDriver, 9);
+  });
+  it('moves the 24-hour hand in whole hours without touching the time or the date', () => {
+    const { m } = kit('2893-2'); m.trainTime = 10.5 * HOUR; m.turnGmt(1); expect(m.gmtTime).toBe(10.5 * HOUR);
+    m.setCrown('date'); const t = m.displayTime, before = m.angles();
+    m.turnGmt(0.1); expect(m.gmtTime).toBe(t); // the jumper still holds the star
+    m.turnGmt(0.5); expect(m.gmtTime).toBe(t + HOUR); m.settleDate(); expect(m.gmtTime).toBe(t + HOUR);
+    stepped(m, 6); expect(m.gmtTime).toBeCloseTo(t + 7 * HOUR, 6); expect(m.displayTime).toBe(t); expect(m.date).toBe(1);
+    const a = m.angles();
+    expect((a.hourStar - a.hourDriver) / DEG).toBeCloseTo(-7 * 40, 6);
+    for (const k of ['hour', 'cannon', 'fourth', 'dateWheel'] as const) expect(a[k]).toBe(before[k]);
+    // The crown really drives it: one turn of the corrector is 24 hours.
+    expect((a.corrector * 24) / TAU).toBeCloseTo(-7, 6);
+    m.setCrown('wind'); m.trainTime += 2 * HOUR; expect(m.gmtTime).toBeCloseTo(t + 9 * HOUR, 6);
+  });
+  it('sets both hands together in the outer crown position', () => {
+    const { m } = kit('2893-2'); m.setCrown('date'); stepped(m, 3); m.setCrown('set'); m.turnHands(5 * TAU);
+    expect(m.displayTime).toBeCloseTo(5 * HOUR); expect(m.gmtTime).toBeCloseTo(8 * HOUR);
+  });
+  it('sets the date with the crown turned the other way, one day per finger, and leaves the 24-hour hand alone', () => {
+    const { m } = kit('2893-2'); m.setCrown('date'); for (let i = 0; i < 40; i++) m.turnDate(0.1); m.settleDate();
+    expect(m.date).toBe(5); expect(m.gmtTime).toBe(0); expect(m.angles().corrector).toBeCloseTo(TAU);
+    run(m, 0.5); expect(m.angles().lean).toBeCloseTo(1, 3); m.turnGmt(1); run(m, 0.5); expect(m.angles().lean).toBeCloseTo(-1, 3);
+    m.setCrown('wind'); run(m, 0.5); expect(m.angles().lean).toBeCloseTo(0, 3);
+  });
+  it('changes the date at midnight of the main time, not of the second time zone', () => {
+    const { m } = kit('2893-2'); m.setCrown('date'); stepped(m, 5); m.setCrown('set'); m.turnHands(20 * TAU);
+    expect(m.gmtTime).toBeCloseTo(25 * HOUR); expect(m.date).toBe(1); m.turnHands(4.1 * TAU); expect(m.date).toBe(2);
+  });
+  it('stops the balance while the crown is fully out', () => {
+    const { m } = kit('2893-2'); windFull(m); m.start(); run(m, 5); m.setCrown('date'); const t0 = m.trainTime; run(m, 2); expect(m.trainTime - t0).toBeGreaterThan(1.7);
+    m.setCrown('set'); const t = m.trainTime; run(m, 3); expect(m.trainTime).toBe(t); expect(m.amplitude).toBe(0);
+    m.setCrown('wind'); run(m, 5); expect(m.trainTime - t).toBeGreaterThan(4.4); expect(m.trainTime - t).toBeLessThan(5.5);
+  });
+  it('winds whichever way the rotor turns: one disc of the reversing wheel always goes the right way', () => {
+    const { m } = kit('2893-2'); const seen = [0, 0]; let last = m.angles(); m.shaking = true;
+    for (let i = 0; i < 600; i++) {
+      m.step(1 / 60); const a = m.angles(), d = a.rotor - last.rotor;
+      if (Math.abs(d) > 1e-6) {
+        const k = d > 0 ? 0 : 1; seen[k]!++;
+        expect(a.arbor).toBeLessThan(last.arbor);
+        const low = a.reverserLow - last.reverserLow, discs = [a.reverserUp - last.reverserUp, a.reverserB - last.reverserB];
+        expect(discs[0]! / discs[1]!).toBeCloseTo(-1, 9);
+        expect(Math.max(discs[0]! / low, discs[1]! / low)).toBeCloseTo(1, 5);
+      }
+      last = a;
+    }
+    expect(seen[0]).toBeGreaterThan(100); expect(seen[1]).toBeGreaterThan(100); expect(m.hoursLeft).toBeGreaterThan(0.2); expect(m.hoursLeft).toBeLessThan(1);
+  });
+  it('cannot be wound before the train bridge closes the chain', () => {
+    expect(kit('2893-2', 'ratchet').m.caps.canWind).toBe(false); expect(kit('2893-2', 'trainBridge').m.caps.mode).toBe('freewheel');
+    expect(kit('2893-2', 'hourWheel').m.caps).toMatchObject({ date: true, gmt: false }); expect(kit('2893-2', 'gmtWheel').m.caps.gmt).toBe(true);
+  });
 });

@@ -1,6 +1,7 @@
 import type { Calibre, CalibreId } from '../sim/calibre';
 import { DEG, type Vec2 } from '../sim/constants';
 import { circle, clip, disc, move, region, rotate, round, slot, union, type P, type Region, type Ring } from '../geo/poly';
+import { l2893 } from './layout2893';
 
 export const PLATE_R = 18.3;
 /** Pivot of the lever that carries the 2824-2's setting wheel between the minute wheel and the date corrector. */
@@ -22,7 +23,7 @@ export type Heights = { [K in keyof typeof Z_HAND]: (typeof Z_HAND)[K] extends n
 
 export interface BridgeShape { outline: Region; screws: Vec2[] }
 export interface DialStyle {
-  face: 'blue' | 'enamel' | 'silver' | 'black';
+  face: 'blue' | 'enamel' | 'silver' | 'black' | 'green';
   ink: string;
   markers: 'baton' | 'thin' | 'arabic' | 'lume';
   hands: 'dauphine' | 'slim' | 'leaf' | 'lume';
@@ -40,6 +41,8 @@ export interface Layout {
   balanceR: number;
   engraving: { at: Vec2; turn: number; lines: [string, string]; size?: number };
   dial: DialStyle;
+  /** Inner radius of the case back's seat, where the rotor needs more room. */
+  backSeat?: number;
 }
 
 /** Outline of a bridge: a rounded polygon trimmed by the movement's edge. */
@@ -174,6 +177,7 @@ const l2824 = (c: Calibre): Layout => {
 /** How each calibre is laid out. The newer ones have a file of their own. */
 const LAYOUTS: Partial<Record<CalibreId, (c: Calibre) => Layout>> = {
   '6497-1': l6497, '6498-1': l6498, '7001': l7001, '2824-2': l2824,
+  '2893-2': l2893,
 };
 const cache = new Map<CalibreId, Layout>();
 export function layoutOf(c: Calibre): Layout {

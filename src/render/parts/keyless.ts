@@ -47,7 +47,7 @@ export function windingPinion(x: Ctx) {
   const { spin } = stemFrame(p);
   const R = 1.52;
   const phase = (() => {
-    const fine = x.c.spec.automatic, cx = x.at('crownWheel')[0], r = x.pitch(fine ? 'crownFine' : 'crownWheel');
+    const fine = !!x.c.spec.gears.crownFine, cx = x.at('crownWheel')[0], r = x.pitch(fine ? 'crownFine' : 'crownWheel');
     const p1 = toothPhase(Math.atan2(Math.sqrt(r * r - cx * cx), -cx), x.phase(fine ? 'crownFine' : 'crownWheel'), x.teeth('crownWheel'));
     return -Math.PI / 2 - ((0.5 - p1) * TAU) / x.c.spec.windingPinion;
   })();
