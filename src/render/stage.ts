@@ -93,11 +93,16 @@ export class Stage {
     this.camera.aspect = w / h;
     // Keep the whole case in view on narrow screens.
     this.camera.fov = w / h < 1 ? Math.min(46, 24 / (w / h)) : 24;
+    // Step back when the controls leave too little height: the case needs 0.72 of the usual picture.
+    const free = Math.max(0.2, 1 - Math.max(0, 2 * this.lift) / h);
+    if (!this.filming) this.camera.fov = Math.max(this.camera.fov, (Math.atan((Math.tan(Math.PI / 15) * 0.72) / free) * 360) / Math.PI);
     // Raise the picture so the control bars do not cover the watch.
     if (this.filming) this.camera.setViewOffset(w, h, -this.aside.x * w, this.aside.y * h, w, h);
     else this.camera.setViewOffset(w, h, 0, this.lift, w, h);
     this.camera.updateProjectionMatrix();
   }
+  /** Pixels per millimetre at a distance from the camera. */
+  scale(distance: number) { return Math.max(1, this.host.clientHeight) / (2 * distance * Math.tan((this.camera.fov * Math.PI) / 360)); }
   /** Pixels at the bottom of the stage taken by controls. */
   set covered(px: number) { if (Math.abs(px / 2 - this.lift) > 1) { this.lift = px / 2; this.resize(); } }
   /** Jump to the current goal without gliding. */

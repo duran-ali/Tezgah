@@ -2,7 +2,7 @@ import type { CalibreId } from '../sim/calibre';
 import type { Backend, Me } from './backend';
 import { merge, total, type Builds } from './points';
 
-const DONE = 'saat-atolyesi:bitenler', COUNTED = 'saat-atolyesi:sayildi';
+const DONE = 'saat-atolyesi:bitenler';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
@@ -47,12 +47,5 @@ export class Session {
         this.tell();
       }
     } catch { /* offline */ } finally { this.syncing = false; }
-  }
-
-  /** Total visits. A browser is counted once a day. */
-  async visits() {
-    const today = new Date().toDateString(), n = await this.backend.visit(get(COUNTED) !== today);
-    set(COUNTED, today);
-    return n;
   }
 }

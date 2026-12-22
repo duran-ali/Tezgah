@@ -1,4 +1,4 @@
--- Accounts, points, comments and the visitor counter of Saat Atölyesi.
+-- Accounts, points and comments of Saat Atölyesi.
 -- Browsers may only read the public columns below. Every write goes through a function that checks it.
 
 create table public.profiles (
@@ -37,16 +37,12 @@ create table public.comments (
 create index comments_newest on public.comments (id desc);
 create index comments_user on public.comments (user_id, created_at desc);
 
--- Daily totals only: no address, no browser details, no visitor id.
-create table public.visits (day date primary key, n bigint not null default 0);
-
 alter table public.profiles enable row level security;
 alter table public.calibres enable row level security;
 alter table public.builds enable row level security;
 alter table public.comments enable row level security;
-alter table public.visits enable row level security;
 
-revoke all on public.profiles, public.calibres, public.builds, public.comments, public.visits from anon, authenticated;
+revoke all on public.profiles, public.calibres, public.builds, public.comments from anon, authenticated;
 grant select (id, username, created_at) on public.profiles to anon, authenticated;
 grant select on public.calibres, public.builds, public.comments to anon, authenticated;
 create policy "public read" on public.profiles for select to anon, authenticated using (true);
@@ -120,15 +116,6 @@ begin
   delete from auth.users where id = auth.uid();
 end $$;
 
--- The browser asks to be counted once a day; other times it only reads the total.
-create function public.visit(count_me boolean) returns bigint language plpgsql security definer set search_path = '' as $$
-begin
-  if count_me then
-    insert into public.visits as v (day, n) values ((now() at time zone 'Europe/Istanbul')::date, 1) on conflict (day) do update set n = v.n + 1;
-  end if;
-  return (select coalesce(sum(n), 0) from public.visits);
-end $$;
-
 revoke execute on all functions in schema public from public, anon, authenticated;
-grant execute on function public.username_free(text), public.visit(boolean) to anon, authenticated;
+grant execute on function public.username_free(text) to anon, authenticated;
 grant execute on function public.me(), public.finish_build(text, boolean), public.add_comment(text, text), public.remove_comment(bigint), public.delete_account() to authenticated;

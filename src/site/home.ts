@@ -40,7 +40,6 @@ export class Home {
   private readonly list = el('ol.comments');
   private readonly more = el('button.quiet', { type: 'button', hidden: true, onclick: () => void this.loadComments(false) }, 'Eski yorumları göster');
   private readonly write = el('div.write');
-  private readonly visits = el('p.visits');
   private side: 'back' | 'dial' = 'dial';
   private oldest: number | undefined;
   private signedAs: string | null | undefined;
@@ -55,20 +54,19 @@ export class Home {
         el('div.actions', {}, el('a.primary', { href: '#sec' }, 'Saatini seç'))), this.detail));
     this.poster.append(el('div.pitch'), el('div.picker', { role: 'group', 'aria-label': 'Mekanizma seç' }));
     this.page.append(
-      s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar, yorumlar ve sayaç yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
+      s.backend.mode === 'demo' ? el('p.demo', {}, 'Deneme sürümü: hesaplar ve yorumlar yalnızca bu tarayıcıda durur. Gerçek bir şifre yazma.') : '',
       el('section', { id: 'mekanizmalar' }, el('h2', {}, 'Dört mekanizma seni bekliyor'), this.catalogue),
       el('section.film', {}, el('img', { src: escapement, alt: 'Palet çatalı ve kaçış çarkı, yakından', loading: 'lazy', width: 1600, height: 900 }),
         el('div', {}, el('h2', {}, 'Zemberek iter, eşapman sayar'), el('p', {}, 'Çarklar gerçek diş sayılarıyla döner. Bir parçayı takmazsan arkasındakiler durur, eşapmanı takmazsan zemberek birkaç saniyede boşalır.'))),
       el('section', { id: 'ustalar' }, el('h2', {}, 'Kurdukça ustalaş'), el('div.two', {}, this.standing, this.masters)),
       el('section', { id: 'yorumlar' }, el('h2', {}, 'Yorumlar'), el('div.two', {}, this.write, el('div', {}, this.list, this.more))),
-      el('footer', {}, this.visits, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.')));
+      el('footer', {}, el('p', {}, 'ETA ve Peseux adları sahiplerinindir. Bu site onlarla bağlantılı değildir. Ölçüler teknik belgelerden alındı, 3D modelleri biz çizdik.')));
   }
 
   /** Reads everything that comes from the server. The page is usable before it answers. */
   load() {
     this.refresh(); this.s.onChange(() => this.refresh()); // from here on there is a watch to describe
     if (this.s.backend.mode === 'off') return;
-    void this.s.visits().then((n) => { this.visits.replaceChildren(el('b', {}, number(n)), ' ziyaret'); }).catch(() => { this.visits.replaceChildren(); });
     void this.loadMasters(); void this.loadComments(true);
   }
 

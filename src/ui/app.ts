@@ -2,6 +2,7 @@ import { Box3, Mesh, MeshBasicMaterial, Plane, Raycaster, RingGeometry, Vector2,
 import { Sound } from '../audio';
 import { Film, RESTING } from '../render/film';
 import { glide } from './glide';
+import { upright } from './screen';
 import { createMaterials } from '../render/materials';
 import { Stage } from '../render/stage';
 import { Watch } from '../render/watch';
@@ -22,7 +23,7 @@ import { el, hold } from './dom';
 const keyOf = (id: CalibreId) => (id === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${id}`);
 /** Set once the workshop has placed a part for the visitor; a fresh start clears it. */
 const helpKey = (id: CalibreId) => `${keyOf(id)}:yardim`;
-const LAST = 'saat-atolyesi:son';
+const LAST = 'saat-atolyesi:son', RELOADED = 'saat-atolyesi:yenilendi';
 const store = {
   get(k: string) { try { return localStorage.getItem(k); } catch { return null; } },
   drop(k: string) { try { localStorage.removeItem(k); } catch { /* nothing kept */ } },
@@ -123,8 +124,20 @@ export class App implements Host {
     this.home.load();
     addEventListener('resize', () => { this.stale = true; if (this.inMenu && !this.switching) this.fitPoster(); });
     requestAnimationFrame((t) => { this.last = t; this.frame(t); });
+    this.stage.renderer.domElement.addEventListener('webglcontextlost', () => this.recover());
     if (this.moves) glide(() => this.inMenu && !this.switching, () => this.home.welcome.offsetHeight);
     addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.drag) this.endDrag(false); });
+  }
+
+  /** Phones may take the graphics memory back while the page is in the background. Everything is saved, so start again. */
+  private recover() {
+    const again = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', again);
+      if (Date.now() - Number(store.get(RELOADED) ?? 0) > 60_000) { store.set(RELOADED, String(Date.now())); location.reload(); return; }
+      this.root.append(el('div.load', {}, el('p', {}, 'Cihazın 3B görüntüyü kapattı. Kurduğun parçalar kayıtlı. Öbür sekmeleri kapatıp sayfayı yenile.')));
+    };
+    document.addEventListener('visibilitychange', again); again();
   }
 
   /** Puts another calibre on the bench and builds its parts and tray pictures. */
@@ -244,12 +257,20 @@ export class App implements Host {
   }
   /** Leaves room for the number and the text. */
   private fitPoster() {
-    const phone = innerWidth <= 900, { textHeight, numeral } = this.home, s = document.documentElement.style;
-    // On a phone the watch sits between the number and the text, and the bracelet ends there.
-    s.setProperty('--above', `${numeral.offsetTop + numeral.offsetHeight + 6}px`); s.setProperty('--below', `${textHeight + 4}px`);
+    const { textHeight, numeral } = this.home, s = document.documentElement.style;
+    // On an upright screen the watch sits between the number and the text, and the bracelet ends there.
+    const above = numeral.offsetTop + numeral.offsetHeight + 6, below = textHeight + 4;
+    s.setProperty('--above', `${above}px`); s.setProperty('--below', `${below}px`);
     if (this.scene !== 'poster') return;
-    this.stage.covered = phone ? textHeight - innerWidth * 0.3 - 60 : 0;
-    this.stage.look(...this.heroView());
+    const [pos, target] = this.heroView();
+    if (upright()) {
+      this.stage.resize(); // the new shape decides the scale
+      this.stage.covered = below - above;
+      // Step back until the case and its lugs, 50 mm, fit between the two.
+      const room = Math.max(120, this.stageBox.clientHeight - above - below - 76);
+      pos.sub(target).multiplyScalar(Math.max(1, (50 * this.stage.scale(pos.distanceTo(target))) / room)).add(target);
+    } else this.stage.covered = 0;
+    this.stage.look(pos, target);
   }
   /** Moves the one canvas between the two screens of the front page and leaves a picture where it was. */
   private setScene(to: 'film' | 'poster' | 'none') {
@@ -277,7 +298,7 @@ export class App implements Host {
     this.showMenu(true); this.watch.snap(); this.stage.settle();
   }
   private heroView(): [Vector3, Vector3] {
-    if (innerWidth <= 900) return [new Vector3(-6, 140, 42), new Vector3(-1, 0, 1)];
+    if (upright()) return [new Vector3(-6, 140, 42), new Vector3(-1, 0, 1)];
     // Keep the watch in the right-hand part of the poster at any width.
     const x = -11.5 * Math.min(1.35, innerWidth / innerHeight);
     return [new Vector3(x - 8, 130, 38), new Vector3(x, 0, -2)];
@@ -535,7 +556,7 @@ export class App implements Host {
     if (this.switching || (this.inMenu && (this.scene === 'none' || (this.scene === 'film' && !rolling && !this.stale)))) { requestAnimationFrame(this.frame); return; }
     if (this.inMenu && this.scene === 'film') {
       this.stale = false;
-      this.film.step(rolling ? dt : 0, this.stage, innerWidth > 900); this.home.caption(this.moves ? this.film.detail : null);
+      this.film.step(rolling ? dt : 0, this.stage, !upright()); this.home.caption(this.moves ? this.film.detail : null);
       this.stage.render(real); requestAnimationFrame(this.frame);
       return;
     }

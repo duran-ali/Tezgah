@@ -1,6 +1,6 @@
 # Site tasarımı
 
-**Amaç.** Atölyeyi tanıtan, puan, üyelik, yorum ve ziyaret sayacı olan bir ana sayfa. Yayın GitHub Pages üzerinden, yalnızca sahibinin onayıyla.
+**Amaç.** Atölyeyi tanıtan, puan, üyelik ve yorum bölümleri olan bir ana sayfa. Yayın GitHub Pages üzerinden, yalnızca sahibinin onayıyla.
 
 ## İncelenenler (22.12.2026)
 
@@ -24,4 +24,4 @@ rolex.com, vacheron-constantin.com, iwc.com, omegawatches.com ve breguet.com oto
 - **Yazı:** Tek aile, Archivo. Büyük yazılar dar ve kalın, metin normal genişlikte.
 - **Kadran:** Yalnızca teknik bilgi, İngilizce: 17 JEWELS, AUTOMATIC. Marka adı yok.
 - **Puan:** 100, 100, 150, 250. Her parça elle yerleştirildiyse 50 daha. Unvanlar: Çırak 0, Kalfa 100, Usta 400, Başusta 800.
-- **Sunucu:** Supabase. Tarayıcı yalnızca okur, bütün yazmalar denetleyen işlevlerden geçer. Sayaç kişisel veri tutmaz.
+- **Sunucu:** Supabase. Tarayıcı yalnızca okur, bütün yazmalar denetleyen işlevlerden geçer.

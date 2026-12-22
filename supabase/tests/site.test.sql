@@ -26,12 +26,10 @@ select t.fails($$insert into auth.users (id, raw_user_meta_data) values (gen_ran
 select t.as_user(null);
 select t.same(public.username_free('USTA_b'), false, 'taken'); select t.same(public.username_free('yeni'), true, 'free');
 select t.fails('select is_admin from public.profiles', 'permission denied');
-select t.fails('select * from public.visits', 'permission denied');
 select t.fails('select * from auth.users', 'permission denied');
 select t.fails($$select public.add_comment('merhaba')$$, 'permission denied');
 select t.fails($$select public.finish_build('7001', true)$$, 'permission denied');
 select t.fails('select public.new_profile()', 'permission denied');
-select t.same(public.visit(true), 1::bigint, 'first visit'); select t.same(public.visit(true), 2::bigint, 'second'); select t.same(public.visit(false), 2::bigint, 'read only');
 
 -- Points: fixed by the server, once per movement, bonus can be added later.
 select t.as_user(:a);

@@ -22,7 +22,6 @@ export interface Backend {
   comments(before?: number): Promise<Comment[]>;
   addComment(body: string, calibre: CalibreId | null): Promise<void>;
   removeComment(id: number): Promise<void>;
-  visit(countMe: boolean): Promise<number>;
 }
 export class Problem extends Error {}
 export const PAGE = 12;
@@ -55,7 +54,7 @@ export async function connect(): Promise<Backend> {
 
 function off(): Backend {
   const no = () => Promise.reject(new Problem('Üyelik henüz açılmadı.'));
-  return { mode: 'off', watch: (cb) => cb(null, false), signUp: no, signIn: no, signOut: no, sendReset: no, setPassword: no, deleteAccount: no, finish: no, masters: no, comments: no, addComment: no, removeComment: no, visit: no };
+  return { mode: 'off', watch: (cb) => cb(null, false), signUp: no, signIn: no, signOut: no, sendReset: no, setPassword: no, deleteAccount: no, finish: no, masters: no, comments: no, addComment: no, removeComment: no };
 }
 
 async function live(): Promise<Backend> {
@@ -102,18 +101,17 @@ async function live(): Promise<Backend> {
     },
     async addComment(body, calibre) { await ask(db.rpc('add_comment', { comment_body: body, calibre_id: calibre })); },
     async removeComment(id) { await ask(db.rpc('remove_comment', { comment_id: id })); },
-    async visit(countMe) { return Number(await ask(db.rpc('visit', { count_me: countMe }))); },
   };
 }
 
 /** Same rules, kept in this browser. No password is stored: any password signs in. */
 function demo(): Backend {
-  type Db = { me: string | null; users: { id: string; username: string; email: string; builds: Builds }[]; comments: { id: number; user: string; calibre: CalibreId | null; body: string; at: number }[]; visits: number };
+  type Db = { me: string | null; users: { id: string; username: string; email: string; builds: Builds }[]; comments: { id: number; user: string; calibre: CalibreId | null; body: string; at: number }[] };
   const KEY = 'saat-atolyesi:deneme';
   let memory: string | null = null; // some previews forbid storage
   const load = () => { try { return localStorage.getItem(KEY); } catch { return memory; } };
   const keep = (v: string) => { memory = v; try { localStorage.setItem(KEY, v); } catch { /* memory only */ } };
-  const read = (): Db => JSON.parse(load() ?? 'null') ?? { me: null, users: [], comments: [], visits: 0 };
+  const read = (): Db => JSON.parse(load() ?? 'null') ?? { me: null, users: [], comments: [] };
   let tell: (me: Me | null, r: boolean) => void = () => {};
   const mine = (d: Db): Me | null => { const u = d.users.find((x) => x.id === d.me); return u ? { id: u.id, username: u.username, admin: false, builds: u.builds } : null; };
   const change = <T>(f: (d: Db) => T): T => { const d = read(), was = d.me, r = f(d); keep(JSON.stringify(d)); if (d.me !== was) tell(mine(d), false); return r; };
@@ -149,6 +147,5 @@ function demo(): Backend {
       });
     },
     async removeComment(id) { change((d) => { const u = who(d); d.comments = d.comments.filter((c) => c.id !== id || c.user !== u.id); }); },
-    async visit(countMe) { return change((d) => (d.visits += countMe ? 1 : 0)); },
   };
 }

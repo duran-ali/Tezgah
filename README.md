@@ -25,12 +25,13 @@ npm run build         # dist/ klasörü
 npm run build:single  # dist/index.html, tek dosya
 ```
 
-Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `film`, `site`) birbirinden bağımsızdır:
+Tarayıcı testleri Playwright ve açık bir `npm run dev:demo` ister. Bölümler (`a`, `b`, `c`, `film`, `phone`, `site`) birbirinden bağımsızdır:
 
 ```bash
 node scripts/e2e.cjs a                                        # 6497-1
 node scripts/e2e.cjs c http://localhost:5173/ '' 2824-2       # başka bir mekanizma
 node scripts/e2e.cjs film                                     # karşılama filmi ve kaydırma
+node scripts/e2e.cjs phone                                    # telefon ve tablet, parmakla kullanım
 node scripts/e2e.cjs site                                     # üyelik, yorum, puan
 ```
 
@@ -50,7 +51,7 @@ Bu değerler boşken atölye çalışır, üyelik bölümleri "yakında" der. Yo
 
 ## Lisans
 
-Kod incelenebilsin diye açıktır, ama henüz bir lisansı yoktur: izin almadan kopyalanamaz, dağıtılamaz veya başka bir projede kullanılamaz. Sitenin kullandığı açık kaynak paketlerin lisansları `public/licenses.txt` dosyasındadır.
+[MIT](LICENSE). Kodu ve modelleri kullanabilir, değiştirebilir ve dağıtabilirsin, yeter ki telif notunu koru. Sitenin kullandığı açık kaynak paketlerin lisansları `public/licenses.txt` dosyasındadır.
 
 ETA ve Peseux adları sahiplerinindir. Bu proje onlarla bağlantılı değildir.
 

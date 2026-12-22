@@ -1,5 +1,5 @@
-/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film> [url] [screenshot dir] [calibre]
- * film: welcome film and scrolling. site: account, comments, points (needs `npm run dev:demo`).
+/** Builds the whole watch in a real browser. Usage: node scripts/e2e.cjs <a|b|c|site|film|phone> [url] [screenshot dir] [calibre]
+ * film: welcome film and scrolling. phone: fingers, small screens, turning the phone. site: account, comments, points (needs `npm run dev:demo`).
  * a: start to wound spring, b: escapement, c: dial to finished watch. They are independent; run them side by side. */
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
@@ -18,7 +18,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
   const order = await p.evaluate(() => window.saat.debug.assembly.cal.parts.map((x) => x.id));
   // Software rendering is slow; these parts look at the page, not at the picture.
   const quiet = () => p.evaluate(() => { window.saat.debug.stage.render = () => {}; });
-  if (part === 'site' || part === 'film') await quiet();
+  if (['site', 'film', 'phone'].includes(part)) await quiet();
   if (part === 'film') {
     // The welcome film plays, leaves the stage to the poster and comes back.
     const film = () => p.evaluate(() => ({ t: window.saat.debug.film.time, on: document.documentElement.classList.contains('filming') })), wait = (ms) => p.waitForTimeout(ms);
@@ -47,6 +47,42 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
       const t = () => q.evaluate(() => window.saat.debug.film.time), a = await t(); await q.waitForTimeout(400); assert.equal(await t(), a); assert.equal(await q.evaluate(() => document.documentElement.scrollWidth), 420); await q.close(); }
     assert.deepEqual(errors, []); console.log('E2E film OK'); await b.close(); return;
   }
+  if (part === 'phone') {
+    const c = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), q = await c.newPage(), cdp = await c.newCDPSession(q); q.setDefaultTimeout(15000);
+    q.on('pageerror', (e) => errors.push(e.message)); q.on('console', (m) => m.type() === 'error' && !/favicon|404/.test(m.text()) && errors.push(m.text()));
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    const swipe = async (x0, y0, x1, y1, n = 12) => { await touch('touchStart', x0, y0); for (let i = 1; i <= n; i++) { await touch('touchMove', x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n); await q.waitForTimeout(16); } await touch('touchEnd'); };
+    const app = (f, a) => q.evaluate(f, a), centre = async (l) => { const r = await l.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+    const start = async () => { await q.locator('.load').waitFor({ state: 'detached', timeout: 60000 }); await app(() => { const s = window.saat.debug.stage; s.render = () => { s.settle(); s.controls.update(0.016); s.camera.updateMatrixWorld(); window.saat.debug.watch.root.updateMatrixWorld(true); }; }); };
+    // Nothing sticks out, nothing covers anything else, and every button is big enough for a finger.
+    const tidy = async (scope) => assert.deepEqual(await app((scope) => { const out = [], W = innerWidth, H = innerHeight, E = [...document.querySelectorAll(scope)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < H && getComputedStyle(e).visibility !== 'hidden'; }), n = (e) => (e.innerText || e.className).slice(0, 24);
+      if (document.documentElement.scrollWidth > W) out.push('sideways scroll');
+      E.forEach((e, i) => { const a = e.getBoundingClientRect(); if (a.left < -1 || a.right > W + 1 || a.top < -1 || a.bottom > H + 1) out.push('outside: ' + n(e)); if (e.tagName === 'BUTTON' && Math.min(a.width, a.height) < 40) out.push('small: ' + n(e)); for (const f of E.slice(i + 1)) { const z = f.getBoundingClientRect(); if (!e.contains(f) && !f.contains(e) && Math.min(a.right, z.right) - Math.max(a.left, z.left) > 3 && Math.min(a.bottom, z.bottom) - Math.max(a.top, z.top) > 3) out.push(`${n(e)} covers ${n(f)}`); } });
+      return out; }, scope), [], scope);
+    const POSTER = '.numeral, .poster h2, .poster p, .poster dl, .poster button', SHOP = '.bar button, .tools button, .guide h1';
+    await q.goto(url); await start(); await tidy('.welcome h1, .welcome a, .welcome button');
+    await swipe(200, 450, 200, 330); await q.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2); await tidy(POSTER);
+    for (const [width, height] of [[360, 640], [667, 375], [844, 390], [768, 1024], [390, 780]]) { await q.setViewportSize({ width, height }); await app(() => scrollTo({ top: innerHeight, behavior: 'instant' })); await q.waitForTimeout(400); await tidy(POSTER); }
+    // A part is dragged out of the tray with a finger, on an upright phone and on one lying on its side.
+    await q.getByRole('button', { name: 'Atölyeye gir' }).tap(); await q.locator('.card.next').waitFor(); await q.waitForTimeout(500);
+    for (const [width, height, n] of [[390, 780, 1], [844, 390, 2]]) {
+      await q.setViewportSize({ width, height }); await q.waitForTimeout(600); await tidy(SHOP); await q.locator('.card.next').scrollIntoViewIfNeeded();
+      await q.waitForFunction(() => !window.saat.debug.watch.busy); const [x, y] = await centre(q.locator('.card.next'));
+      // Where the part's seat is on the screen
+      const [X, Y] = await app(() => { const { watch: w, stage: s, assembly: a } = window.saat.debug, v = w.parts.get(a.next.id).anchor.clone(), r = s.renderer.domElement.getBoundingClientRect(); w.frame.localToWorld(v); v.project(s.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; });
+      await swipe(x, y, X, Y, 20); await q.waitForFunction((n) => window.saat.debug.assembly.installed.size === n, n);
+    }
+    // The finished watch on a phone: wind it by holding, then run it.
+    await app(() => localStorage.setItem('saat-atolyesi', JSON.stringify({ v: 1, parts: window.saat.debug.assembly.cal.parts.map((x) => x.id) }))); await q.setViewportSize({ width: 390, height: 780 }); await q.reload(); await start();
+    await swipe(200, 450, 200, 330); await q.waitForFunction(() => Math.abs(scrollY - innerHeight) < 2); await q.getByRole('button', { name: /^Devam et/ }).tap(); await q.waitForTimeout(500);
+    for (const [width, height] of [[360, 640], [667, 375], [844, 390], [390, 780]]) { await q.setViewportSize({ width, height }); await q.waitForTimeout(400); await tidy(SHOP); const seen = await app(() => document.querySelector('.stage').clientHeight - document.querySelector('.tools').offsetHeight); assert.ok(seen > 110, `only ${seen}px left for the watch at ${width}x${height}`); }
+    const [x, y] = await centre(q.getByRole('button', { name: /^Kur/ })); await touch('touchStart', x, y); await q.waitForTimeout(1500); await touch('touchEnd'); assert.ok(await app(() => window.saat.debug.movement.wind > 0));
+    await q.getByRole('button', { name: 'Çalıştır' }).tap(); await q.waitForFunction(() => window.saat.debug.movement.running);
+    // The account window fits, also on the smallest screen, and its fields do not make an iPhone zoom in.
+    await q.getByRole('button', { name: 'Ana sayfa' }).tap(); await app(() => scrollTo({ top: 0, behavior: 'instant' })); await q.locator('.who').tap(); await q.locator('dialog[open]').waitFor(); await q.setViewportSize({ width: 360, height: 640 }); await q.waitForTimeout(200);
+    assert.deepEqual(await app(() => { const d = document.querySelector('dialog[open]'), r = d.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, [...d.querySelectorAll('input')].every((i) => parseFloat(getComputedStyle(i).fontSize) >= 16)]; }), [true, true]);
+    assert.deepEqual(errors, []); console.log('E2E phone OK'); await b.close(); return;
+  }
   if (part === 'site') {
     const fill = (l, v) => p.getByLabel(l, { exact: true }).fill(v), points = () => p.locator('.score b').innerText();
     // The poster changes with the movement.
@@ -67,8 +103,8 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     await p.locator('.write textarea').fill('hemen bir daha'); await p.getByRole('button', { name: 'Yorumu gönder' }).click(); await p.getByText('20 saniye bekleyip').waitFor();
     if (out) { await p.locator('#ustalar').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/site-points.png` }); }
     await p.getByRole('button', { name: 'Sil', exact: true }).click(); await p.getByRole('button', { name: 'Silmeyi onayla' }).click(); await p.getByText('Henüz yorum yok').waitFor();
-    // The session survives a reload; the visit is not counted twice; signing out leaves nothing behind.
-    const n = await p.locator('.visits b').innerText(); await p.reload(); await p.locator('.who', { hasText: 'Şule_7' }).waitFor({ timeout: 40000 }); await quiet(); assert.equal(await p.locator('.visits b').innerText(), n);
+    // The session survives a reload; signing out leaves nothing behind.
+    await p.reload(); await p.locator('.who', { hasText: 'Şule_7' }).waitFor({ timeout: 40000 }); await quiet();
     await p.locator('.who').click(); await p.getByRole('button', { name: 'Çıkış yap' }).click(); await p.locator('.who', { hasText: 'Giriş yap' }).waitFor(); assert.equal(await points(), '0');
     await p.locator('.who').click(); await fill('E-posta', 'yok@example.com'); await fill('Şifre', 'xxxxxxxx'); await p.locator('dialog button[type=submit]').click(); await p.getByText('E-posta ya da şifre yanlış').waitFor();
     await p.locator('dialog [name=email]').fill('x@example.com'); await p.locator('dialog button[type=submit]').click(); await p.locator('.who', { hasText: 'Şule_7 200 puan' }).waitFor();

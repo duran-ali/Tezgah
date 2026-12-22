@@ -35,9 +35,8 @@ describe('session', () => {
   beforeEach(() => { kept.clear(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) }); });
   const fake = (finish: Backend['finish']) => {
     let tell!: Parameters<Backend['watch']>[0];
-    const visit = vi.fn(async () => 7);
-    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null, false); }, finish, visit } as unknown as Backend);
-    return { s, visit, enter: (me: Me | null) => tell(me, false) };
+    const s = new Session({ mode: 'live', watch: (cb: typeof tell) => { tell = cb; cb(null, false); }, finish } as unknown as Backend);
+    return { s, enter: (me: Me | null) => tell(me, false) };
   };
   const flush = () => new Promise((r) => setTimeout(r));
   const ada = (builds = {}): Me => ({ id: 'a', username: 'ada', admin: false, builds });
@@ -59,10 +58,5 @@ describe('session', () => {
     expect(s.points).toBe(100); expect(kept.get('saat-atolyesi:bitenler')).toContain('6497-1');
     up = true; enter(ada()); await flush();
     expect(s.points).toBe(100); expect(kept.has('saat-atolyesi:bitenler')).toBe(false);
-  });
-  it('counts a browser once a day', async () => {
-    const { s, visit } = fake(async () => ada());
-    await s.visits(); await s.visits();
-    expect(visit.mock.calls).toEqual([[true], [false]]);
   });
 });
