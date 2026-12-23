@@ -7,13 +7,19 @@ export function rng(seed: number) {
 
 type Px = (x: number, y: number) => [number, number, number, number?];
 
+const put = (a: Uint8Array, i: number, c: ReturnType<Px>) => { a[i] = c[0] * 255; a[i + 1] = c[1] * 255; a[i + 2] = c[2] * 255; a[i + 3] = (c[3] ?? 1) * 255; };
 function data(w: number, h: number, f: Px, srgb = false): DataTexture {
   const a = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = f(x, y);
-    const i = (y * w + x) * 4;
-    a[i] = c[0] * 255; a[i + 1] = c[1] * 255; a[i + 2] = c[2] * 255; a[i + 3] = (c[3] ?? 1) * 255;
-  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) put(a, (y * w + x) * 4, f(x, y));
+  return texture(a, w, h, srgb);
+}
+/** Two maps of one surface: what they share, `at`, is worked out once for each point. */
+function twin<T>(size: number, at: (x: number, y: number) => T, f: (p: T) => ReturnType<Px>, g: (p: T) => ReturnType<Px>): [DataTexture, DataTexture] {
+  const a = new Uint8Array(size * size * 4), b = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4, p = at(x, y); put(a, i, f(p)); put(b, i, g(p)); }
+  return [texture(a, size, size), texture(b, size, size)];
+}
+function texture(a: Uint8Array<ArrayBuffer>, w: number, h: number, srgb = false): DataTexture {
   const t = new DataTexture(a, w, h, RGBAFormat, UnsignedByteType);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = true;
@@ -23,7 +29,7 @@ function data(w: number, h: number, f: Px, srgb = false): DataTexture {
   return t;
 }
 const encode = (nx: number, ny: number): [number, number, number] => {
-  const l = 1 / Math.hypot(nx, ny, 1);
+  const l = 1 / Math.sqrt(nx * nx + ny * ny + 1);
   return [nx * l * 0.5 + 0.5, ny * l * 0.5 + 0.5, l * 0.5 + 0.5];
 };
 
@@ -61,16 +67,15 @@ export function perlageMaps() {
   const rings = Array.from({ length: 64 }, () => r() - 0.5);
   const at = (x: number, y: number) => {
     for (let k = spots.length - 1; k >= 0; k--) {
-      const [sx, sy] = spots[k]!; const dx = x - sx, dy = y - sy, d = Math.hypot(dx, dy);
-      if (d < R) return { dx: dx / (d || 1), dy: dy / (d || 1), q: d / R };
+      const [sx, sy] = spots[k]!; const dx = x - sx, dy = y - sy; if (dx > R || dx < -R || dy > R || dy < -R) continue;
+      const d = Math.sqrt(dx * dx + dy * dy); if (d < R) return { dx: dx / (d || 1), dy: dy / (d || 1), q: d / R };
     }
     return { dx: 1, dy: 0, q: 0 };
   };
-  const normal = data(S, S, (x, y) => {
-    const a = at(x, y); const g = rings[Math.floor(a.q * 40)]! * 0.22 + (a.q > 0.93 ? 0.3 : 0) + (a.q - 0.5) * 0.1;
+  const [normal, aniso] = twin(S, at, (a) => {
+    const g = rings[Math.floor(a.q * 40)]! * 0.22 + (a.q > 0.93 ? 0.3 : 0) + (a.q - 0.5) * 0.1;
     return encode(a.dx * g, a.dy * g);
-  });
-  const aniso = data(S, S, (x, y) => { const a = at(x, y); return [-a.dy * 0.5 + 0.5, a.dx * 0.5 + 0.5, 0.35 + 0.65 * Math.min(1, a.q * 3)]; });
+  }, (a) => [-a.dy * 0.5 + 0.5, a.dx * 0.5 + 0.5, 0.35 + 0.65 * Math.min(1, a.q * 3)]);
   return { normal, aniso };
 }
 
@@ -78,9 +83,8 @@ export function perlageMaps() {
 export function circularMaps() {
   const S = 512, r = rng(21);
   const rings = Array.from({ length: S }, () => r() - 0.5);
-  const polar = (x: number, y: number) => { const dx = (x + 0.5) / S - 0.5, dy = (y + 0.5) / S - 0.5; const d = Math.hypot(dx, dy) || 1e-6; return { cx: dx / d, cy: dy / d, d: d * 2 }; };
-  const normal = data(S, S, (x, y) => { const p = polar(x, y); const g = rings[Math.floor(p.d * 230)]! * 0.1; return encode(p.cx * g, p.cy * g); });
-  const aniso = data(S, S, (x, y) => { const p = polar(x, y); return [-p.cy * 0.5 + 0.5, p.cx * 0.5 + 0.5, Math.min(1, p.d * 6)]; });
+  const polar = (x: number, y: number) => { const dx = (x + 0.5) / S - 0.5, dy = (y + 0.5) / S - 0.5; const d = Math.sqrt(dx * dx + dy * dy) || 1e-6; return { cx: dx / d, cy: dy / d, d: d * 2 }; };
+  const [normal, aniso] = twin(S, polar, (p) => { const g = rings[Math.floor(p.d * 230)]! * 0.1; return encode(p.cx * g, p.cy * g); }, (p) => [-p.cy * 0.5 + 0.5, p.cx * 0.5 + 0.5, Math.min(1, p.d * 6)]);
   return { normal, aniso };
 }
 
@@ -88,9 +92,8 @@ export function circularMaps() {
 export function sunrayMaps() {
   const S = 1024, r = rng(33);
   const rays = Array.from({ length: 2048 }, () => r() - 0.5);
-  const polar = (x: number, y: number) => { const dx = (x + 0.5) / S - 0.5, dy = (y + 0.5) / S - 0.5; const d = Math.hypot(dx, dy) || 1e-6; return { cx: dx / d, cy: dy / d, d, a: Math.atan2(dy, dx) }; };
-  const normal = data(S, S, (x, y) => { const p = polar(x, y); const g = rays[Math.floor(((p.a / Math.PI + 1) / 2) * 2047)]! * 0.12; return encode(-p.cy * g, p.cx * g); });
-  const aniso = data(S, S, (x, y) => { const p = polar(x, y); return [p.cx * 0.5 + 0.5, p.cy * 0.5 + 0.5, Math.min(1, p.d * 12)]; });
+  const polar = (x: number, y: number) => { const dx = (x + 0.5) / S - 0.5, dy = (y + 0.5) / S - 0.5; const d = Math.sqrt(dx * dx + dy * dy) || 1e-6; return { cx: dx / d, cy: dy / d, d, a: Math.atan2(dy, dx) }; };
+  const [normal, aniso] = twin(S, polar, (p) => { const g = rays[Math.floor(((p.a / Math.PI + 1) / 2) * 2047)]! * 0.12; return encode(-p.cy * g, p.cx * g); }, (p) => [p.cx * 0.5 + 0.5, p.cy * 0.5 + 0.5, Math.min(1, p.d * 12)]);
   return { normal, aniso };
 }
 
@@ -106,21 +109,22 @@ export function brushedNormal() {
 export function woodMaps() {
   const W = 1024, H = 1024;
   const n = valueNoise(15);
-  const grain = (x: number, y: number) => {
+  // The grain at every point, and one row more: the relief is the step from each row to the next.
+  const T = new Float64Array(W * (H + 1)), F = new Float64Array(W * (H + 1)), seams = new Uint8Array(H + 1);
+  for (let y = 0; y <= H; y++) for (let x = 0; x < W; x++) {
     const u = x / W, v = y / H;
     const plank = Math.floor(v * 4), pv = v * 4 - plank;
     const o = plank * 7.3;
     const warp = n(u * 2.2 + o, v * 7) * 1.6;
     const ring = Math.sin((v * 26 + warp * 3.2 + o * 3) * 2.2) * 0.5 + 0.5;
     const fine = n(u * 9 + o, v * 420) * 0.6 + n(u * 26, v * 900) * 0.4;
-    const seam = pv < 0.006 || pv > 0.994 ? 1 : 0;
-    return { t: 0.5 * ring + 0.5 * fine + (n(plank * 9.1, 3.3) - 0.5) * 0.35, fine, seam };
-  };
+    seams[y] = pv < 0.006 || pv > 0.994 ? 1 : 0; F[y * W + x] = fine; T[y * W + x] = 0.5 * ring + 0.5 * fine + (n(plank * 9.1, 3.3) - 0.5) * 0.35;
+  }
   const color = data(W, H, (x, y) => {
-    const g = grain(x, y), t = Math.min(1, Math.max(0, g.t)), k = g.seam ? 0.3 : 1;
+    const t = Math.min(1, Math.max(0, T[y * W + x]!)), k = seams[y] ? 0.3 : 1;
     return [(0.36 + 0.2 * t) * k, (0.225 + 0.145 * t) * k, (0.135 + 0.095 * t) * k];
   }, true);
-  const normal = data(W, H, (x, y) => { const a = grain(x, y), b = grain(x, y + 1); return encode(0, (a.fine - b.fine) * 0.5 + (a.seam - b.seam) * 0.8); });
+  const normal = data(W, H, (x, y) => { const i = y * W + x; return encode(0, (F[i]! - F[i + W]!) * 0.5 + (seams[y]! - seams[y + 1]!) * 0.8); });
   return { color, normal };
 }
 
@@ -132,7 +136,7 @@ export function matNormal() {
 }
 
 function valueNoise(seed: number) {
-  const r = rng(seed), P = Array.from({ length: 4096 }, () => r());
+  const r = rng(seed), P = Float64Array.from({ length: 4096 }, () => r());
   const at = (i: number, j: number) => P[((i * 73 + j * 1031) % 4096 + 4096) % 4096]!;
   return (x: number, y: number) => {
     const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;

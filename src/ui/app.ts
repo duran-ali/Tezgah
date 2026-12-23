@@ -143,6 +143,7 @@ export class App implements Host {
     this.bubble = new Bubble(this.stageBox, () => this.ask(null)); this.gestures();
     this.expandWelcome(true, !this.moves);
     bar.style.transform = 'scaleX(1)'; await pause();
+    await Promise.all([this.showcase.watch.root, this.watch.root].map((o) => this.stage.compile(o))).catch(() => { /* then the first picture does it */ });
     this.showMenu(); this.watch.snap(); this.stage.settle();
     load.remove();
     this.session.onChange(() => { if (!this.inMenu) this.refresh(); });

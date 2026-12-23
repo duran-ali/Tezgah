@@ -210,9 +210,14 @@ export class Stage {
   }
   /** Gets the materials ready for `pictures` and for the bench without holding up the page. */
   async prepare(objects: Object3D[]) {
-    const { renderer: R } = this, cam = new PerspectiveCamera(), jobs = [this.lay(objects, (s) => R.compileAsync(s, cam))];
-    if (this.bench) { const on = this.bench.visible, to = R.getRenderTarget(); this.bench.visible = true; R.setRenderTarget(this.composer.readBuffer); jobs.push(R.compileAsync(this.bench, this.camera, this.scene)); R.setRenderTarget(to); this.bench.visible = on; }
+    const { renderer: R } = this, cam = new PerspectiveCamera(), jobs: Promise<unknown>[] = [this.lay(objects, (s) => R.compileAsync(s, cam))];
+    if (this.bench) { const on = this.bench.visible; this.bench.visible = true; jobs.push(this.compile(this.bench)); this.bench.visible = on; }
     await Promise.all(jobs);
+  }
+  /** Has all shaders of an object made at once, side by side. The first picture would ask for them one after the other and wait for each. */
+  compile(o: Object3D): Promise<unknown> {
+    const { renderer: R } = this, to = R.getRenderTarget(); R.setRenderTarget(this.composer.readBuffer);
+    try { return R.compileAsync(o, this.camera, this.scene); } finally { R.setRenderTarget(to); }
   }
   /** Draws objects on a transparent background, all on one sheet, and hands out the sheet with the corner of each picture. */
   pictures(list: { object: Object3D; dir: Vector3 }[], up: Vector3, size: number, out: (i: number, sheet: HTMLCanvasElement, x: number, y: number) => void) {
