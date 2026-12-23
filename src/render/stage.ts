@@ -9,6 +9,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { floatingEnvironment, studioEnvironment } from './environment';
 
+/** The most points the picture may have: beyond that a large, dense screen costs far more than it shows. */
+const POINTS = 5e6;
+/** Ambient occlusion is soft, so half the points in each direction are enough for it. */
+class SoftOcclusion extends GTAOPass { override setSize(w: number, h: number) { super.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); } }
+
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -17,6 +22,8 @@ export class Stage {
   private composer: EffectComposer;
   private ao: GTAOPass;
   private slow = 0;
+  /** The machine can afford ambient occlusion, and this many points per pixel of the page. */
+  private rich = true; private sharp = 2;
   private lift = 0;
   private sun = new DirectionalLight(0xfff3e2, 2.6);
   private floor = new Mesh(new PlaneGeometry(900, 900), new ShadowMaterial({ color: 0x0a0c10, opacity: 0.42 }));
@@ -26,15 +33,14 @@ export class Stage {
     const r = (this.renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }));
     r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
     r.shadowMap.enabled = true; r.shadowMap.type = PCFSoftShadowMap; r.shadowMap.autoUpdate = false; // once a frame, not again for the ambient occlusion
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.append(r.domElement);
     this.scene.environment = this.studio = studioEnvironment(r);
     this.scene.environmentIntensity = 0.95;
 
     const s = this.sun;
     s.position.set(-70, 130, -62); s.castShadow = true;
-    s.shadow.mapSize.set(4096, 4096); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 5;
-    this.reach(120, 110);
+    s.shadow.bias = -0.0004; s.shadow.normalBias = 0.06; s.shadow.radius = 5;
+    this.reach(120, 110); this.shadows(4096);
     this.scene.add(s, s.target);
 
     this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -9; this.floor.receiveShadow = true; this.scene.add(this.floor);
@@ -48,7 +54,7 @@ export class Stage {
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(r, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
+    this.ao = new SoftOcclusion(this.scene, this.camera, 1, 1);
     this.ao.updateGtaoMaterial({ radius: 2.2, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 12 });
     this.composer.addPass(this.ao);
@@ -71,6 +77,7 @@ export class Stage {
   private aside = new Vector2();
   private asideTo = new Vector2();
   private reach(x: number, y: number) { const c = this.sun.shadow.camera; Object.assign(c, { left: -x, right: x, top: y, bottom: -y, near: 20, far: 700 }); c.updateProjectionMatrix(); }
+  private shadows(size: number) { const s = this.sun.shadow; s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
   /** Welcome screen: a watch floating in its own light. The camera follows `shot`. */
   set floating(on: boolean) {
     if (on === this.afloat) return;
@@ -79,6 +86,8 @@ export class Stage {
     this.mood = this.moodTo; this.light();
     if (on) this.sun.position.set(-62, 88, 96).multiplyScalar(1.6); else this.sun.position.set(-70, 130, -62);
     if (on) this.reach(105, 105); else this.reach(120, 110);
+    // This watch never rests, so it has to be cheap. Its parts hang too far apart for ambient occlusion to show.
+    this.shadows(on ? 2048 : 4096); this.ao.enabled = this.rich && !on;
     this.resize();
   }
   /** 0 is the bright studio, 1 the darker room of the welcome screen, in which steel seen from the side keeps its shape. */
@@ -109,6 +118,7 @@ export class Stage {
   resize() {
     this.wake(); this.onResize?.();
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.sharp, Math.max(1, Math.sqrt(POINTS / (w * h)))));
     this.renderer.setSize(w, h); this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     // Keep the whole case in view on narrow screens.
@@ -144,8 +154,6 @@ export class Stage {
   set covered(px: number) { if (Math.abs(px / 2 - this.lift) > 1) { this.lift = px / 2; this.resize(); } }
   /** Jump to the current goal without gliding. */
   settle() { if (this.mood !== this.moodTo) { this.mood = this.moodTo; this.light(); } if (this.goal) { this.camera.position.copy(this.goal.pos); this.controls.target.copy(this.goal.target); this.goal = null; } if (!this.afloat) { this.aside.copy(this.asideTo); this.offset(); } }
-
-  set ambientOcclusion(on: boolean) { this.ao.enabled = on; }
 
   /** Glide to a view. */
   look(pos: Vector3, target = new Vector3(), aside: [number, number] = [0, 0]) { this.goal = { pos, target }; this.asideTo.set(...aside); }
@@ -186,8 +194,8 @@ export class Stage {
     this.slow = dt > 0.5 ? this.slow : dt > (calm ? 1 / 20 : 1 / 28) ? this.slow + dt : Math.max(0, this.slow - dt * 2);
     if (this.slow > 2.5) {
       this.slow = 0;
-      if (this.ao.enabled) this.ao.enabled = false;
-      else if (this.renderer.getPixelRatio() > 1) { this.renderer.setPixelRatio(1); this.resize(); }
+      if (this.ao.enabled) this.ao.enabled = this.rich = false;
+      else if (this.renderer.getPixelRatio() > 1) { this.sharp = 1; this.resize(); }
     }
   }
 

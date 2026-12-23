@@ -31,7 +31,8 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     const V = W.root.position.constructor, P = [];
     part.traverse((o) => { const g = o.geometry?.getAttribute?.('position'); if (g) for (let i = 0; i < g.count; i += Math.max(1, Math.floor(g.count / 160))) P.push(new V().fromBufferAttribute(g, i).applyMatrix4(o.matrixWorld).project(s.camera)); });
     for (const v of P) for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
-      const at = { x: v.x + (2 * dx) / c.width, y: v.y + (2 * dy) / c.height }, x = c.left + ((at.x + 1) / 2) * c.width, y = c.top + ((1 - at.y) / 2) * c.height;
+      // The browser reports whole pixels, so the spot is one.
+      const x = Math.round(c.left + ((v.x + 1) / 2) * c.width + dx), y = Math.round(c.top + ((1 - v.y) / 2) * c.height - dy), at = { x: ((x - c.left) / c.width) * 2 - 1, y: 1 - ((y - c.top) / c.height) * 2 };
       if (x < 4 || y < 4 || x > innerWidth - 4 || y > innerHeight - 4 || document.elementFromPoint(x, y) !== s.renderer.domElement) continue;
       if (W.hit(at, s.camera)?.id === id) return [x, y];
     }
@@ -47,6 +48,13 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     { const d = await p.evaluate(() => { const r = window.saat.debug.showcase.watch.root; return r.position.clone().set(0, -1, 0).applyQuaternion(r.quaternion).toArray(); }); assert.ok(d[0] > 0.3 && d[1] > 0.2 && d[2] > 0.3, `the dial looks along ${d}`); }
     // Left alone it turns slowly. At no moment does a part leave the picture or hide behind the end of the column.
     { const q0 = await turn(); await p.waitForFunction((q) => { const r = window.saat.debug.showcase.watch.root.quaternion; return Math.abs(r.dot(r.clone().fromArray(q))) < 0.995; }, q0, { timeout: 30000 });
+      // That must not keep the graphics card busy: about thirty plain pictures a second, whatever the screen can do, and more as soon as somebody turns it.
+      await p.waitForFunction(() => window.saat.debug.showcase.drifting, null, { timeout: 30000 });
+      const [idle, held, plain] = await p.evaluate(() => {
+        const a = window.saat, { stage: s, showcase: h } = a.debug, { requestAnimationFrame: ask } = window, was = a.last, draw = s.render; let n = 0; window.requestAnimationFrame = () => 0; s.render = () => { n++; };
+        const second = () => { n = 0; const t = a.last; for (let i = 1; i <= 120; i++) a.frame(t + (i * 1000) / 120); return n; };
+        const out = [second(), (h.hold(), second()), !s.ao.enabled]; s.render = draw; window.requestAnimationFrame = ask; a.last = was; return out;
+      }); assert.ok(idle >= 28 && idle <= 31, `${idle} pictures a second`); assert.ok(held >= 58 && held <= 62, `${held} pictures a second`); assert.ok(plain);
       const lost = await p.evaluate(() => { const { showcase: h, stage: s } = window.saat.debug, out = []; h.wander = () => {}; for (let i = 0; i < 24; i++) { h.at(i * 0.9, i * 0.262); h.step(0, s, innerWidth > innerHeight); h.watch.root.updateMatrixWorld(true); s.camera.updateMatrixWorld(); for (const [id, m] of h.watch.parts) if (id !== 'stem') { const v = m.object.localToWorld(m.anchor.clone()).project(s.camera); if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1) out.push(`${id} ${i}`); } const V = h.watch.root.position.constructor, tilt = Math.abs(new V(0, 1, 0).applyQuaternion(h.watch.root.quaternion).z); if (tilt > 0.75) out.push(`end on ${i}`); } h.at(0, 0); return out; });
       assert.deepEqual(lost, []); }
     // However it was turned, moved and zoomed, "Topla" brings back the opening view.
@@ -146,7 +154,7 @@ const KEY = cal === '6497-1' ? 'saat-atolyesi' : `saat-atolyesi:${cal}`;
     // Nothing moves on the bench: nothing is drawn. A touch wakes it up. Time in the background does not count as slowness.
     await p.evaluate(() => { const s = window.saat.debug.stage, r = s.composer.render; window.drawn = 0; s.composer.render = () => { window.drawn++; }; window.back = () => { s.composer.render = r; }; window.saat.enter(false); }); await p.waitForTimeout(4000);
     await p.evaluate(() => { window.drawn = 0; }); await p.waitForTimeout(800); assert.equal(await p.evaluate(() => window.drawn), 0); await p.keyboard.press('Shift'); await p.waitForTimeout(400); assert.ok(await p.evaluate(() => window.drawn > 0));
-    assert.deepEqual(await p.evaluate(() => { const s = window.saat.debug.stage; s.slow = 0; s.ambientOcclusion = true; s.render(3600); s.render(3600); return [s.ao.enabled, s.slow]; }), [true, 0]);
+    assert.deepEqual(await p.evaluate(() => { const s = window.saat.debug.stage; s.slow = 0; s.render(3600); s.render(3600); return [s.ao.enabled, s.slow]; }), [true, 0]);
     // Every tray picture is there.
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.card canvas')].filter((c) => !c.getContext('2d').getImageData(0, 0, 184, 184).data.some((v) => v)).length), 0);
     // By keyboard alone, part after part.

@@ -88,6 +88,8 @@ export class Showcase {
   }
   /** Back to the whole watch. */
   whole() { this.idle = this.follow = 0; this.zoomTo = 1; this.offTo.set(0, 0, 0); }
+  /** Nothing happens but the slow turn. */
+  get drifting() { return this.follow >= 1 && !this.watch.moving && Math.abs(this.zoom - this.zoomTo) < 1e-3; }
   get near() { return this.zoomTo < 0.8; }
 
   private get middle() { const [a, b] = this.watch.span; return ((a + b) / 2) * this.watch.openness; }

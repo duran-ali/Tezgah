@@ -772,9 +772,11 @@ export class App implements Host {
   }
 
   private frame = (t: number) => {
-    // Seen from the dial only the hands of the poster watch move, in small steps: every other picture is enough.
-    const calm = this.inMenu && this.scene === 'poster' && !this.apart && this.watch.side === 'dial' && !this.watch.turning && !this.watch.moving && !this.stage.gliding && !this.stale;
-    if (calm && t - this.last < 28) { requestAnimationFrame(this.frame); return; }
+    // About thirty pictures a second are enough while only the hands of the poster watch move, or a watch goes round slowly by itself.
+    // Otherwise it is every picture of the screen, or every other one of a very fast screen.
+    const calm = this.inMenu && !this.stale && (this.scene === 'welcome' ? this.showcase.drifting
+      : this.scene === 'poster' && !this.watch.turning && !this.watch.moving && !this.stage.gliding && (this.apart ? this.pace > 0 : this.watch.side === 'dial'));
+    if (t - this.last < (calm ? 28 : 9.5)) { requestAnimationFrame(this.frame); return; }
     const real = (t - this.last) / 1000; this.last = t;
     const dt = Math.min(real, 0.1);
     // Both watches of the front page show the visitor's time, also after the page was in the background.
@@ -792,7 +794,7 @@ export class App implements Host {
       this.stale = false;
       this.showcase.step(rolling ? dt : 0, this.stage, !upright());
       this.home.welcome.classList.toggle('near', this.showcase.near);
-      this.stage.render(real); this.bubble.follow(this.stage.camera, 60); requestAnimationFrame(this.frame);
+      this.stage.render(real, true, calm); this.bubble.follow(this.stage.camera, 60); requestAnimationFrame(this.frame);
       return;
     }
     if (this.inMenu) this.demo.wind = this.cal.windTurns * 0.9; else this.stepSetting(dt);
