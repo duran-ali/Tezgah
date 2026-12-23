@@ -1,6 +1,8 @@
-# Publishes the site to GitHub Pages. It never runs by itself: start it from the Actions tab.
+# Publishes the site to GitHub Pages: whenever main changes and the tests pass, or by hand from the Actions tab.
 name: Siteyi yayınla
-on: workflow_dispatch
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
 jobs:

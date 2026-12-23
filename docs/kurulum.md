@@ -51,14 +51,14 @@ Bütün modeller kodla üretilir, dışarıdan alınmış model ya da doku dosya
 
 ## Yayına alma
 
-Site kendiliğinden yayınlanmaz. Sayfalar GitHub Pages'te, hesaplar ve sayılar Firebase'in ücretsiz planında (Spark) durur. Bu plan için kart bilgisi gerekmez ve fatura oluşmaz. Günlük sınır (50.000 okuma, 20.000 yazma) dolarsa giriş ve listeler ertesi güne kadar açılmaz, atölye çalışmaya devam eder ve biten mekanizmalar tarayıcıda bekler.
+`main` dalı her değiştiğinde testler çalışır ve geçerse site kendiliğinden yayınlanır. Sayfalar GitHub Pages'te, hesaplar ve sayılar Firebase'in ücretsiz planında (Spark) durur. Bu plan için kart bilgisi gerekmez ve fatura oluşmaz. Günlük sınır (50.000 okuma, 20.000 yazma) dolarsa giriş ve listeler ertesi güne kadar açılmaz, atölye çalışmaya devam eder ve biten mekanizmalar tarayıcıda bekler.
 
 1. [Firebase konsolunda](https://console.firebase.google.com) yeni bir proje oluşturulur. Google Analytics gerekmez, plan Spark olarak bırakılır.
 2. Authentication > Sign-in method altında yalnızca "Email/Password" seçeneği açılır.
 3. Firestore Database > Create database: Standard, production mode, konum olarak Avrupa seçilir. Veritabanının adı `(default)` olarak bırakılır.
 4. Firestore Database > Rules altına `firebase/firestore.rules` dosyasının tamamı yapıştırılır ve yayınlanır.
 5. Project settings > General > Your apps altında bir web uygulaması eklenir. Oluşan `apiKey` ve `projectId` değerleri GitHub'da Settings > Secrets and variables > Actions > Variables altına `FIREBASE_API_KEY` ve `FIREBASE_PROJECT_ID` adlarıyla kaydedilir. Bu iki değer herkese açıktır, yetkiler erişim kurallarıyla belirlenir.
-6. GitHub'da Settings > Pages altında kaynak "GitHub Actions" olarak seçilir ve Actions sekmesinden "Siteyi yayınla" işi başlatılır.
+6. GitHub'da Settings > Pages altında kaynak "GitHub Actions" olarak seçilir. Değişkenler eklendikten sonra Actions sekmesinden "Siteyi yayınla" işi bir kez elle başlatılır.
 
 Bu değerler girilmediğinde atölye çalışmaya devam eder, üyelik bölümlerinde hizmetin yakında açılacağı belirtilir.
 
